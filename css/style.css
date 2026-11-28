@@ -257,6 +257,39 @@ input::placeholder { color: var(--line-strong); }
 }
 .add:hover { background: var(--brand-50); border-color: var(--brand-500); }
 
+/* ───────── সময়কাল: মাসিক / বছরে / তারিখের ব্যালান্স ───────── */
+:root {
+  --p-month-bg: #e6f0ff; --p-month-ink: #1f56b8; --p-month-line: #9dbdf2;
+  --p-year-bg: #fff1dc; --p-year-ink: #9a5800; --p-year-line: #f0c37a;
+  --p-bal-bg: #e3f5ec; --p-bal-ink: #0b6b47; --p-bal-line: #8fd1b2;
+  --p-prev-bg: #eef1f0; --p-prev-ink: #4d5f57; --p-prev-line: #c5d0cb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --p-month-bg: #142640; --p-month-ink: #9cc2ff; --p-month-line: #2b4f86;
+    --p-year-bg: #33240c; --p-year-ink: #ffc970; --p-year-line: #6b4a14;
+    --p-bal-bg: #10291f; --p-bal-ink: #86e0b5; --p-bal-line: #22583f;
+    --p-prev-bg: #1b2420; --p-prev-ink: #b3c3bb; --p-prev-line: #34443d;
+  }
+}
+.q-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.period { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; font-size: 14px; font-weight: 700; white-space: nowrap; border: 1px solid; }
+.p-month { --pb: var(--p-month-bg); --pi: var(--p-month-ink); --pl: var(--p-month-line); }
+.p-year { --pb: var(--p-year-bg); --pi: var(--p-year-ink); --pl: var(--p-year-line); }
+.p-balance { --pb: var(--p-bal-bg); --pi: var(--p-bal-ink); --pl: var(--p-bal-line); }
+.p-prev { --pb: var(--p-prev-bg); --pi: var(--p-prev-ink); --pl: var(--p-prev-line); }
+.period { background: var(--pb); color: var(--pi); border-color: var(--pl); }
+/* ঘরের বাঁ পাশে রঙিন দাগ আর ভেতরে "টাকা/মাস" বা "টাকা/বছর" */
+.input-wrap.p-month input, .input-wrap.p-year input, .input-wrap.p-balance input, .input-wrap.p-prev input { border-left: 6px solid var(--pl); padding-right: 104px; }
+.input-wrap.p-month .unit, .input-wrap.p-year .unit, .input-wrap.p-balance .unit, .input-wrap.p-prev .unit {
+  background: var(--pb); color: var(--pi); font-weight: 700; font-size: 14px; padding: 4px 10px; border-radius: 8px; right: 10px;
+}
+.hint.p-year { background: var(--p-year-bg); color: var(--p-year-ink); }
+.period-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 4px; padding: 10px 14px; border-radius: 14px; background: var(--surface-2); border: 1px dashed var(--line-strong); font-size: 15px; color: var(--muted); }
+.period-note { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 10px 14px; border-radius: 12px; background: var(--pb); color: var(--pi); border: 1px solid var(--pl); font-weight: 700; font-size: 15px; }
+.period-note .icon { margin-top: 2px; }
+.period-note.big { font-weight: 500; font-size: 16px; margin-top: 18px; }
+
 /* ───────── বার্তা ───────── */
 .callout { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; margin: 16px 0 0; font-size: 16px; border: 1px solid; }
 .callout .icon { margin-top: 2px; }

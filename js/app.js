@@ -13,6 +13,35 @@
     { id: 'যাচাই', icon: 'scale' }, { id: 'ফলাফল', icon: 'calc' }, { id: 'পোর্টাল', icon: 'external' }
   ];
   const CUSTOM_GROUP = { review: 'যাচাই', result: 'ফলাফল', guide: 'পোর্টাল' };
+
+  // প্রতিটি টাকার ঘর কোন সময়ের: মাসিক, সারা বছরের মোট, নাকি নির্দিষ্ট তারিখের ব্যালান্স
+  const PERIOD = {
+    month: { cls: 'p-month', icon: 'repeat', badge: 'প্রতি মাসে', unit: 'টাকা/মাস' },
+    year: { cls: 'p-year', icon: 'calendar', badge: 'সারা বছরে মোট', unit: 'টাকা/বছর' },
+    balance: { cls: 'p-balance', icon: 'wallet', badge: '৩০ জুন ২০২৬ তারিখে', unit: 'টাকা' },
+    prev: { cls: 'p-prev', icon: 'wallet', badge: '৩০ জুন ২০২৫ তারিখে', unit: 'টাকা' }
+  };
+  // সম্পদ আর দেনার ধাপে টাকার ঘর ডিফল্ট হিসেবে ৩০ জুনের ব্যালান্স
+  const groupPeriod = (group) => (group === 'সম্পদ' || group === 'দেনা' ? 'balance' : 'year');
+  function periodOf(f, ctxPeriod) {
+    if (f.type === 'monthly') return 'month';
+    if (f.type !== 'money') return null;
+    return f.period || ctxPeriod || 'year';
+  }
+  function periodBadge(p) {
+    const P = PERIOD[p];
+    return h('span', { class: 'period ' + P.cls }, Icon(P.icon, 14), P.badge);
+  }
+  // ধাপে কোন কোন ধরনের অঙ্ক আছে (ওপরে দেখানোর জন্য)
+  function periodsIn(fields, ctxPeriod, out) {
+    out = out || [];
+    (fields || []).forEach((f) => {
+      if (f.type === 'list') periodsIn(f.fields, ctxPeriod, out);
+      const p = periodOf(f, ctxPeriod);
+      if (p && out.indexOf(p) < 0) out.push(p);
+    });
+    return out;
+  }
   const groupOf = (st) => st.group || CUSTOM_GROUP[st.id] || null;
 
   // ───────── অবস্থা (state) ─────────
@@ -175,7 +204,8 @@
   function numberInput(id, obj, key, hintFn, opts) {
     opts = opts || {};
     const cur = obj[key];
-    const hint = h('div', { class: 'hint', 'aria-live': 'polite' });
+    // মাসিক ঘরের নিচের "বছরে মোট" লেখাটা বছরের রঙে, যাতে দুটো আলাদা চেনা যায়
+    const hint = h('div', { class: 'hint' + (opts.period === 'month' || opts.period === 'year' ? ' p-year' : ''), 'aria-live': 'polite' });
     const update = () => {
       const t = hintFn ? hintFn(obj[key]) : '';
       hint.textContent = t; hint.hidden = !t;
@@ -192,14 +222,18 @@
     });
     update();
     // "৳" চিহ্ন কিছু ফন্টে "৬" এর মতো দেখায়, তাই লেখায় "টাকা"
-    return [h('div', { class: 'input-wrap' + (opts.int ? ' short' : '') }, input, h('span', { class: 'unit' }, opts.int ? opts.unit || '' : 'টাকা')), hint];
+    const unit = opts.int ? opts.unit || '' : (PERIOD[opts.period] || PERIOD.balance).unit;
+    return [h('div', { class: 'input-wrap' + (opts.int ? ' short' : '') + (opts.period ? ' ' + PERIOD[opts.period].cls : '') }, input, h('span', { class: 'unit' }, unit)), hint];
   }
 
-  function renderField(f, obj, rerender) {
+  function renderField(f, obj, rerender, ctxPeriod) {
     if (f.when && !f.when(obj)) return null;
     const id = nextId();
+    const period = periodOf(f, ctxPeriod);
     const labelTag = ['text', 'date', 'money', 'monthly', 'int'].includes(f.type) ? 'label' : 'div';
-    const label = f.label ? h(labelTag, { class: 'q', for: labelTag === 'label' ? id : null, id: id + '-l' }, f.label) : null;
+    const label = f.label ? h('div', { class: 'q-row' },
+      h(labelTag, { class: 'q', for: labelTag === 'label' ? id : null, id: id + '-l' }, f.label),
+      period ? periodBadge(period) : null) : null;
     const help = f.help ? h('p', { class: 'help' }, rich(f.help)) : null;
     const wrap = (...kids) => h('div', { class: 'field field-' + f.type }, label, help, ...kids);
 
@@ -227,11 +261,16 @@
           onchange: (ev) => { holder()[leaf] = ev.target.value; save(); }
         }));
       case 'money':
-        return wrap(...numberInput(id, holder(), leaf, (v) => (v ? '= ' + Bn.tk(v) : '')));
+        return wrap(...numberInput(id, holder(), leaf, (v) => {
+          if (!v) return '';
+          if (period === 'year') return 'পুরো বছরে: ' + Bn.tk(v);
+          return '= ' + Bn.tk(v);
+        }, { period: period }));
       case 'monthly': {
         const H = holder();
         const months = () => n(H[f.monthsKey]) || 12;
-        return wrap(...numberInput(id, H, leaf, (v) => (v ? 'বছরে ' + Bn.tk(v * months()) + '  (মাসে × ' + Bn.toBn(months()) + ')' : '')));
+        return wrap(...numberInput(id, H, leaf, (v) => (v
+          ? 'বছরে মোট: ' + Bn.tk(v * months()) + '  (' + Bn.num(v) + ' × ' + Bn.toBn(months()) + ' মাস)' : ''), { period: 'month' }));
       }
       case 'int': {
         const H = holder();
@@ -270,7 +309,7 @@
               type: 'button', class: 'icon-btn danger', 'aria-label': f.itemLabel + ' ' + Bn.toBn(i + 1) + ' মুছুন',
               onclick: () => { if (confirm('এটা মুছে ফেলবেন?')) { arr.splice(i, 1); save(); rerender(); } }
             }, Icon('x', 18)) : null),
-          f.fields.map((sf) => renderField(sf, item, rerender))));
+          f.fields.map((sf) => renderField(sf, item, rerender, ctxPeriod))));
         return wrap(cards, h('button', {
           type: 'button', class: 'add', onclick: () => { arr.push({}); save(); rerender(); }
         }, Icon('plus', 20), f.addLabel.replace(/^\+\s*/, '')));
@@ -540,6 +579,8 @@
           h('li', {}, h('a', { href: R.portalUrl, target: '_blank', rel: 'noopener', class: 'btn primary' }, h('span', {}, 'etaxnbr.gov.bd খুলুন'), Icon('external', 18))),
           h('li', {}, 'নিজের TIN ও পাসওয়ার্ড দিয়ে লগইন করুন। পাসওয়ার্ড বা OTP কাউকে দেবেন না।'),
           h('li', {}, 'নিচের পেজগুলো এক এক করে মিলিয়ে পূরণ করুন। "কপি" চাপলে সংখ্যা কপি হবে, পোর্টালের ঘরে পেস্ট করুন। শেষ হলে "পূরণ করেছি" চাপুন।')),
+        h('div', { class: 'period-note p-year big' }, Icon('calendar', 20),
+          h('span', {}, h('strong', {}, 'মনে রাখুন: '), 'পোর্টালে সব আয়-খরচ লিখতে হয় ', h('strong', {}, 'পুরো বছরের মোট'), ', মাসিক নয়। আপনার মাসিক অঙ্ক থেকে আমরা হিসাব করে দিয়েছি। সম্পদ ও দেনা লিখতে হয় ৩০ জুন ২০২৬ তারিখে যা ছিল।')),
         h('div', { class: 'guide-progress' },
           h('div', { class: 'gp-top' }, h('span', {}, 'অগ্রগতি'), h('strong', {}, Bn.toBn(doneCount) + ' / ' + Bn.toBn(pages.length) + ' পেজ')),
           h('div', { class: 'progress' }, h('div', { class: 'bar', style: 'width:' + Math.round(doneCount / pages.length * 100) + '%' }))),
@@ -553,6 +594,7 @@
             !p.verified ? h('span', { class: 'gbadge' }, 'যাচাই হয়নি') : null,
             Icon('chevron', 20, 'gchev')),
           h('div', { class: 'gbody' },
+            p.period ? h('div', { class: 'period-note ' + PERIOD[p.period.kind].cls }, Icon(PERIOD[p.period.kind].icon, 18), p.period.text) : null,
             p.intro ? h('p', { class: 'help' }, p.intro) : null,
             !p.verified ? callout('warn', 'এই পেজ আমরা এখনো নিজে দেখিনি; ঘরের নাম কিছুটা আলাদা হতে পারে।') : null,
             h('ol', { class: 'rows' }, p.rows.map((r) => {
@@ -602,9 +644,12 @@
     else if (step.custom === 'guide') body = renderGuide();
     else {
       const g = GROUPS.find((x) => x.id === step.group) || GROUPS[0];
+      const gp = groupPeriod(step.group);
+      const kinds = periodsIn(step.fields, gp);
       body = h('section', { class: 'card' },
         stepHead(g.icon, step.title, step.speak || step.title + '। ' + (step.help || '').replace(/\*\*/g, ''), step.help),
-        h('div', { class: 'fields' }, step.fields.map((f) => renderField(f, S, () => render(false)))));
+        kinds.length ? h('div', { class: 'period-strip' }, h('span', {}, 'এই পাতার অঙ্ক:'), kinds.map(periodBadge)) : null,
+        h('div', { class: 'fields' }, step.fields.map((f) => renderField(f, S, () => render(false), gp))));
     }
     const main = h('main', { class: 'main' + (animate ? ' enter' : ''), id: 'main' }, body);
     app.append(h('div', { class: 'shell' },

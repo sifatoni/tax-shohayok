@@ -368,9 +368,26 @@
       after: 'জমা দেওয়ার পর ভুল ধরা পড়লে বাঁ দিকের "Revised Return U/S-180(2)" দিয়ে সংশোধন করা যায় (সাধারণত ১৮০ দিনের মধ্যে)।'
     });
 
+    // প্রতিটি পেজের টাকার অঙ্ক কোন সময়ের, তা স্পষ্ট করে বলে দিই (মাসিক নয়!)
+    var YEAR = { kind: 'year', text: 'সব অঙ্ক পুরো বছরের মোট — মাসিক নয়' };
+    var PERIOD_BY_ID = {
+      jobsum: YEAR, rent: YEAR, agri: YEAR, business: YEAR, financial: YEAR, capital: YEAR, other: YEAR,
+      rebate: { kind: 'year', text: 'এই আয়বছরে জমা দেওয়া মোট — মাসিক নয়' },
+      expenditure: YEAR,
+      assets: { kind: 'balance', text: 'সম্পদ ও দেনা: ৩০ জুন ২০২৬ তারিখে যা ছিল' },
+      ledger: { kind: 'year', text: 'পুরো বছরে কাটা মোট কর' },
+      tax: { kind: 'year', text: 'পুরো বছরের হিসাব' }
+    };
     // যে পেজ লাগবে না সেটা বাদ যায়, তাই ক্রমিক নম্বর এখানে নতুন করে বসাই
     pages.forEach(function (pg, i) {
       pg.title = Bn.toBn(i + 1) + '. ' + pg.title.replace(/^পেজ [^:]+:\s*/, '');
+      var jm = /^job(\d+)$/.exec(pg.id);
+      if (jm) {
+        var months = data.jobs[Number(jm[1])].months;
+        pg.period = { kind: 'year', text: months === 12 ? 'সব অঙ্ক পুরো বছরের মোট — মাসিক নয়' : 'সব অঙ্ক এই চাকরির ' + Bn.toBn(months) + ' মাসের মোট — মাসিক নয়' };
+      } else if (PERIOD_BY_ID[pg.id]) {
+        pg.period = PERIOD_BY_ID[pg.id];
+      }
     });
     return pages;
   }

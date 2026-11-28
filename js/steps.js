@@ -5,7 +5,8 @@
  *   choice  – বড় বোতাম থেকে একটা বাছাই
  *   yesno   – হ্যাঁ / না
  *   multi   – একাধিক বাছাই (প্রতিটা অপশন আলাদা true/false)
- *   money   – বছরের মোট টাকা
+ *   money   – টাকা। period বলে দেয় কোন সময়ের: 'year' (সারা বছরে মোট, ডিফল্ট),
+ *             'balance' (৩০ জুন ২০২৬ তারিখে যা ছিল; সম্পদ/দেনা ধাপে ডিফল্ট), 'prev' (৩০ জুন ২০২৫)
  *   monthly – মাসিক টাকা; বছরের হিসাব = মাসিক × মাস (monthsKey বা ১২)
  *   int, text, date
  *   list    – একই রকম কয়েকটা জিনিস (যেমন একাধিক চাকরি)
@@ -105,12 +106,12 @@
           },
           { key: 'ibas', type: 'yesno', label: 'বেতন কি iBAS++ এর মাধ্যমে আসে?', options: yes, when: function (it) { return it.type === 'govt'; } },
           { key: 'months', type: 'int', unit: 'মাস', label: 'এই আয়বছরে কত মাস এখানে চাকরি করেছেন?', help: 'জুলাই ২০২৫ থেকে জুন ২০২৬ এর মধ্যে। পুরো বছর হলে ১২।', def: 12, min: 1, max: 12 },
-          { key: 'basicM', type: 'monthly', label: 'মূল বেতন (মাসে)', monthsKey: 'months' },
-          { key: 'houseRentM', type: 'monthly', label: 'বাড়িভাড়া ভাতা (মাসে)', monthsKey: 'months' },
-          { key: 'medicalM', type: 'monthly', label: 'চিকিৎসা ভাতা (মাসে)', monthsKey: 'months' },
-          { key: 'conveyanceM', type: 'monthly', label: 'যাতায়াত ভাতা (মাসে)', monthsKey: 'months' },
-          { key: 'leaveM', type: 'monthly', label: 'ছুটি ভাতা / LFA (মাসে, থাকলে)', monthsKey: 'months' },
-          { key: 'otherM', type: 'monthly', label: 'অন্যান্য ভাতা (মাসে, থাকলে)', monthsKey: 'months' },
+          { key: 'basicM', type: 'monthly', label: 'মূল বেতন', monthsKey: 'months' },
+          { key: 'houseRentM', type: 'monthly', label: 'বাড়িভাড়া ভাতা', monthsKey: 'months' },
+          { key: 'medicalM', type: 'monthly', label: 'চিকিৎসা ভাতা', monthsKey: 'months' },
+          { key: 'conveyanceM', type: 'monthly', label: 'যাতায়াত ভাতা', monthsKey: 'months' },
+          { key: 'leaveM', type: 'monthly', label: 'ছুটি ভাতা / LFA (থাকলে)', monthsKey: 'months' },
+          { key: 'otherM', type: 'monthly', label: 'অন্যান্য ভাতা (থাকলে)', monthsKey: 'months' },
           { key: 'festival', type: 'money', label: 'উৎসব বোনাস (এই সময়ে মোট কত পেয়েছেন)', help: 'যেমন দুই ঈদে ১৪,০০০ + ১৪,০০০ হলে ২৮,০০০ লিখুন।' },
           { key: 'tds', type: 'money', label: 'প্রতিষ্ঠান বেতন থেকে কর কেটে থাকলে মোট কত?', help: 'না কাটলে খালি রাখুন।' }
         ]
@@ -124,10 +125,10 @@
           { key: 'address', type: 'text', label: 'ঠিকানা / বিবরণ' },
           { key: 'commercial', type: 'yesno', label: 'এটা কি দোকান/অফিস (বাণিজ্যিক)?', options: yes },
           { key: 'months', type: 'int', unit: 'মাস', label: 'কত মাস ভাড়া পেয়েছেন?', def: 12, min: 1, max: 12 },
-          { key: 'rentM', type: 'monthly', label: 'মাসিক ভাড়া', monthsKey: 'months' },
-          { key: 'loanInterest', type: 'money', label: 'এই বাড়ির ঋণের সুদ দিয়েছেন (বছরে)' },
-          { key: 'municipalTax', type: 'money', label: 'পৌর কর / ভূমি কর (বছরে)' },
-          { key: 'insurance', type: 'money', label: 'বীমা প্রিমিয়াম (বছরে)' },
+          { key: 'rentM', type: 'monthly', label: 'ভাড়া', monthsKey: 'months' },
+          { key: 'loanInterest', type: 'money', label: 'এই বাড়ির ঋণের সুদ দিয়েছেন' },
+          { key: 'municipalTax', type: 'money', label: 'পৌর কর / ভূমি কর' },
+          { key: 'insurance', type: 'money', label: 'বীমা প্রিমিয়াম' },
           { key: 'tds', type: 'money', label: 'ভাড়াটিয়া কর কেটে রেখে থাকলে মোট কত?' }
         ]
       }]
@@ -147,7 +148,7 @@
         { key: 'business.name', type: 'text', label: 'ব্যবসা/পেশার নাম' },
         { key: 'business.turnover', type: 'money', label: 'বছরে মোট বিক্রি / মোট আয় (টার্নওভার)' },
         { key: 'business.netProfit', type: 'money', label: 'সব খরচ বাদ দিয়ে বছরে নিট লাভ' },
-        { key: 'business.capital', type: 'money', label: '৩০ জুন ২০২৬ তারিখে ব্যবসায় আপনার পুঁজি' }
+        { key: 'business.capital', type: 'money', period: 'balance', label: 'ব্যবসায় আপনার পুঁজি' }
       ]
     },
     {
@@ -327,13 +328,13 @@
       speak: 'গত বছরের রিটার্নে আপনার নিট সম্পদ কত দেখানো ছিল?',
       help: 'গত বছরের রিটার্নের IT-10B অংশে "Net Wealth at the Last Date of this Financial Year" লাইনে পাবেন। পোর্টালে Tax Record → Return থেকে গত বছরের রিটার্ন খুলুন। প্রথম রিটার্ন হলে ৩০ জুন ২০২৫ এ যা ছিল (সম্পদ − দেনা) আনুমানিক লিখুন।',
       fields: [
-        { key: 'priorReturnNW', type: 'money', label: 'গত বছরের রিটার্নে নিট সম্পদ' },
+        { key: 'priorReturnNW', type: 'money', period: 'prev', label: 'গত বছরের রিটার্নে নিট সম্পদ' },
         { type: 'info', text: 'কোনো সম্পদ (যেমন গয়না, আসবাব) জুলাই ২০২৫ এর আগে থেকেই ছিল কিন্তু গত বছরের রিটার্নে লেখা হয়নি? তাহলে নিচে যোগ করুন। এতে এবারের হিসাব মিলবে।' },
         {
           key: 'priorOmitted', type: 'list', itemLabel: 'বাদ পড়া সম্পদ', addLabel: '+ বাদ পড়া সম্পদ যোগ করুন', min: 0,
           fields: [
             { key: 'desc', type: 'text', label: 'কী? (যেমন স্ত্রীর ৩ ভরি সোনা)' },
-            { key: 'value', type: 'money', label: 'দাম' }
+            { key: 'value', type: 'money', period: 'prev', label: 'দাম' }
           ]
         }
       ]
@@ -365,7 +366,7 @@
         { key: 'expenses.philanthropy', type: 'money', label: 'দান-খয়রাত' },
         { key: 'expenses.otherSpecial', type: 'money', label: 'বিয়ে, অনুষ্ঠান বা অন্য বিশেষ খরচ' },
         { key: 'expenses.other', type: 'money', label: 'চিকিৎসা, সন্তান জন্ম, অন্য খরচ (বছরে মোট)' },
-        { key: 'expenses.loanInterest', type: 'money', label: 'ঋণের সুদ দিয়েছেন (বছরে)' },
+        { key: 'expenses.loanInterest', type: 'money', label: 'ঋণের সুদ দিয়েছেন' },
         { key: 'outflows.giftsGiven', type: 'money', label: 'কাউকে বড় অঙ্কের টাকা উপহার দিয়েছেন' },
         { key: 'payments.advanceTax', type: 'money', label: 'অগ্রিম কর (Advance Tax) জমা দিয়ে থাকলে মোট কত?', help: 'সাধারণত শুধু যাদের আগের বছরের আয় ১০ লাখের বেশি। না দিলে খালি রাখুন।' }
       ]
