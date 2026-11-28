@@ -107,7 +107,8 @@
     return h('button', {
       class: 'speak', type: 'button', title: 'শুনুন', 'aria-label': 'পড়ে শোনান',
       onclick: () => {
-        if (!Bn.speak(text)) toast('এই ফোন/ব্রাউজারে বাংলা কণ্ঠ পাওয়া যায়নি। Chrome ব্যবহার করুন বা Google-এর বাংলা ভয়েস চালু করুন।');
+        // কম্পিউটারের Chrome-এ বাংলা কণ্ঠ থাকে না; Edge-এ (অনলাইন কণ্ঠ) আর Android-এর Chrome-এ থাকে
+        if (!Bn.speak(text)) toast('এই ব্রাউজারে বাংলা কণ্ঠ নেই। কম্পিউটারে Microsoft Edge-এ খুলুন, অথবা Android ফোনের Chrome-এ খুলুন (ফোনের Settings → Text-to-speech-এ বাংলা চালু রাখুন)।');
       }
     }, '🔊 শুনুন');
   }
@@ -116,7 +117,7 @@
     let t = document.querySelector('.toast');
     if (!t) { t = h('div', { class: 'toast', role: 'status' }); document.body.append(t); }
     t.textContent = msg; t.classList.add('show');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 7000);
   }
   function copyBtn(text) {
     return h('button', {

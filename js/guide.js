@@ -24,6 +24,7 @@
     return row(label, bn, 'type', m.value, m.copy);
   }
   function yn(b) { return b ? 'Yes' : 'No'; }
+  function sum(list, k) { return (list || []).reduce(function (a, x) { return a + (Number(x[k]) || 0); }, 0); }
 
   function build(state, data, res) {
     var p = data.profile || {};
@@ -137,7 +138,7 @@
     if (src.rent) {
       pages.push({
         id: 'rent', title: 'Income from Rent', verified: false,
-        intro: 'প্রতিটি বাড়ি/দোকানের জন্য আলাদা করে লিখুন।',
+        intro: 'Income Details পেজে ওপরের "Income from Rent" ট্যাব। প্রথমে "Property Type" বাছুন; আরেকটি বাড়ি থাকলে "Add Another Property"; শেষে "Rent Summary" মিলিয়ে নিন। ভেতরের ঘরের নাম এখনো আমরা দেখিনি।',
         rows: (data.rentals || []).reduce(function (acc, r, i) {
           return acc.concat([
             row('Property ' + (i + 1), r.address || '', 'check', r.commercial ? 'বাণিজ্যিক' : 'আবাসিক'),
@@ -196,21 +197,25 @@
       });
     }
     if (res.rebate.amount > 0) {
+      // ক্যাটাগরির নাম NBR-এর eReturn User Manual (2025) ও আয়কর নির্দেশিকা ২০২৬-২৭ এর স্ক্রিনশট থেকে
       var L = res.rebate.lines;
+      var govtPf = p.govtEmployee || (data.jobs || []).some(function (j) { return j.type === 'govt'; });
       pages.push({
-        id: 'rebate', title: 'Tax Rebate (বিনিয়োগ)', verified: false,
-        intro: 'এই আয়বছরে যত টাকা জমা দিয়েছেন সেটা লিখুন।',
+        id: 'rebate', title: 'Rebate (বিনিয়োগে কর ছাড়)', verified: true,
+        intro: 'ওপরের "Rebate" ট্যাব। যে ধরনের বিনিয়োগ আছে তার ঘরে টিক দিলে অঙ্ক লেখার জায়গা খোলে। এই আয়বছরে যত টাকা জমা দিয়েছেন সেটা লিখুন।',
         rows: [
-          moneyRow('Contribution to Deposit Pension Scheme (DPS)', 'ডিপিএস (সর্বোচ্চ ১,২০,০০০)', L.dps),
-          moneyRow('Investment in Government Securities / Savings Certificate', 'সঞ্চয়পত্র/বন্ড', L.sanchaypatra),
-          moneyRow('Life Insurance Premium', 'জীবনবিমা', L.lifeInsurance),
-          moneyRow('Contribution to Provident Fund', 'প্রভিডেন্ট ফান্ড', L.providentFund),
-          moneyRow('Investment in Securities / Mutual Fund', 'শেয়ার/মিউচুয়াল ফান্ড', L.shares + L.mutualFund),
+          moneyRow('Life Insurance Premium', 'জীবনবিমার প্রিমিয়াম', L.lifeInsurance),
+          moneyRow('Deposit Pension Scheme (DPS)', 'ডিপিএস (বছরে সর্বোচ্চ ১,২০,০০০ গণ্য)', L.dps),
+          moneyRow('Approved Sanchayapatra & Other Govt. Securities', 'নতুন কেনা সঞ্চয়পত্র/বন্ড', L.sanchaypatra),
+          moneyRow('Unit Certificate/Mutual Fund/ETF/Joint Investment Scheme', 'মিউচুয়াল ফান্ড', L.mutualFund),
+          moneyRow('Listed Stocks or Shares', 'শেয়ার', L.shares),
+          moneyRow(govtPf ? 'General Provident Fund (GPF)' : 'Recognized Provident Fund (RPF)', 'প্রভিডেন্ট ফান্ড', L.providentFund),
+          moneyRow('Zakat Fund (Under Zakat Fund Management ACT 2023)', 'যাকাত', L.zakat),
           moneyRow('Universal Pension Scheme', 'সর্বজনীন পেনশন', L.pension),
-          moneyRow('Contribution to Zakat Fund', 'যাকাত', L.zakat),
-          moneyRow('Donation', 'দান', L.donation)
+          moneyRow('Others', 'অনুমোদিত দান ও অন্যান্য', L.donation + L.other),
+          row('Total Actual Investment', 'মোট বিনিয়োগ (নিজে আসবে)', 'check', Bn.tk(res.rebate.eligible))
         ],
-        after: 'আমাদের হিসাবে কর ছাড়: ' + Bn.tk(res.rebate.amount) + '।'
+        after: 'আমাদের হিসাবে কর ছাড়: ' + Bn.tk(res.rebate.amount) + '। প্রতিটি ঘরের ভেতরের ছোট ঘরগুলো এখনো আমরা দেখিনি।'
       });
     }
 
@@ -249,9 +254,13 @@
       if (data.business && data.business.capital) arows.push(moneyRow('Business Capital', 'ব্যবসার পুঁজি', data.business.capital));
       (a.nonAgriProperty || []).forEach(function (x) { var m = money(x.value); arows.push(row('Non-Agricultural Property', x.desc || 'বাড়ি/ফ্ল্যাট', 'type', m.value, m.copy)); });
       (a.agriProperty || []).forEach(function (x) { var m = money(x.value); arows.push(row('Agricultural Property', x.desc || 'কৃষিজমি', 'type', m.value, m.copy)); });
-      [['sanchaypatra', 'Financial Assets → Savings Certificate / DPS', 'সঞ্চয়পত্র'], ['dps', 'Financial Assets → Savings Certificate / DPS', 'ডিপিএস'],
-        ['fdr', 'Financial Assets → Savings / Term Deposit', 'এফডিআর'], ['shares', 'Financial Assets → Shares / Securities', 'শেয়ার'],
-        ['providentFund', 'Financial Assets → Provident Fund', 'প্রভিডেন্ট ফান্ড'], ['loanGiven', 'Financial Assets → Loan Given', 'ধার দেওয়া']]
+      // উপ-ঘরের নাম NBR eReturn User Manual (2025) এর স্ক্রিনশট থেকে
+      [['sanchaypatra', 'Financial Assets → Sanchayapatra', 'Type of Sanchayapatra · Registration No. · Issue Date · Value'],
+        ['dps', 'Financial Assets → DPS', 'মোট জমা'],
+        ['fdr', 'Financial Assets → Fixed Deposits, Term Deposits', 'Particulars: FDR/Term Deposit · Name of the Bank · Account No. · Balance Amount'],
+        ['shares', 'Financial Assets → Share, Debenture, Bond, Securities, Unit Certificate', 'কেনার দাম'],
+        ['providentFund', 'Financial Assets → Provident Fund and Other Fund', 'প্রভিডেন্ট ফান্ডে জমা'],
+        ['loanGiven', 'Financial Assets → Loans Given to Others', 'যাকে ধার দিয়েছেন তাঁর নাম ও NID লাগতে পারে']]
         .forEach(function (f) { if (a[f[0]]) { var m = money(a[f[0]]); arows.push(row(f[1], f[2], 'type', m.value, m.copy)); } });
       (a.cars || []).forEach(function (x) { var m = money(x.value); arows.push(row('Motor Car', x.desc || 'গাড়ি', 'type', m.value, m.copy)); });
       (a.gold || []).forEach(function (x) {
@@ -295,6 +304,36 @@
     }
 
     // ৬. Tax & Payment
+    // আগে কাটা কর (উৎসে কর/AIT) পোর্টালে নিজে থেকে আসে না; eReturn Ledger-এ দাবি করতে হয়।
+    // মেনুর নাম NBR eReturn User Manual (2025) থেকে।
+    var ledger = [];
+    (data.jobs || []).forEach(function (j) {
+      if (!j.tds) return;
+      var m = money(j.tds);
+      ledger.push(row('Claim Source Tax → ' + (j.type === 'govt' && j.ibas ? 'Salary (iBAS++)' : 'Salary (Others)'),
+        'বেতন থেকে কাটা কর' + (j.employer ? ' — ' + j.employer : '') + ' · TDS Claim ঘরে লিখে Save', 'type', m.value, m.copy));
+    });
+    (data.financial || []).forEach(function (f) {
+      if (!f.tds) return;
+      var m = money(f.tds);
+      var menu = { sanchaypatra: 'Sanchayapatra', bank: 'Bank/FI Interest/Profit', fdr: 'Bank/FI Interest/Profit', dividend: 'Dividend' }[f.kind] || 'Others';
+      ledger.push(row('Claim Source Tax → ' + menu,
+        f.kind === 'sanchaypatra' ? 'Registration Number দিয়ে "Sync From Income" বা "Search" চাপুন, তারপর TDS Claim মিলিয়ে নিন' : 'কাটা কর · TDS Claim ঘরে লিখে Save', 'type', m.value, m.copy));
+    });
+    var otherTds = sum(data.rentals, 'tds') + sum(data.otherIncome, 'tds');
+    if (otherTds) { var om2 = money(otherTds); ledger.push(row('Claim Source Tax → Others', 'ভাড়া/অন্যান্য আয় থেকে কাটা কর', 'type', om2.value, om2.copy)); }
+    if (res.advanceTax) { var am = money(res.advanceTax); ledger.push(row('Claim AIT', 'অগ্রিম কর (চালানের তথ্য লাগবে)', 'type', am.value, am.copy)); }
+    if (ledger.length) {
+      ledger.push(row('Tax Payment Status', 'সব দাবির সারাংশ', 'check', Bn.tk(res.paid)));
+      ledger.push(row('Go to eReturn', 'ই-রিটার্নে ফিরে যান', 'check', 'চাপুন'));
+      pages.push({
+        id: 'ledger', title: 'আগে কাটা কর দাবি করুন (eReturn Ledger)', verified: true,
+        intro: 'আপনার কর আগেই কেটে রাখা হয়েছে, কিন্তু পোর্টাল নিজে থেকে তা জানে না। Tax & Payment পেজে "Update Tax Payment Status" চাপুন। নতুন "eReturn LEDGER" পাতায় বাঁ দিকের মেনু থেকে নিচের মতো দাবি করুন। না করলে কর দ্বিগুণ দেখাবে।',
+        rows: ledger,
+        after: 'সিস্টেম শুধু iBAS++ বেতন, সঞ্চয়পত্র আর গাড়ির AIT নিজে যাচাই করতে পারে; বাকিগুলো পরে কর অফিস যাচাই করবে। কাটা করের সনদ/স্টেটমেন্ট রেখে দিন।'
+      });
+    }
+
     pages.push({
       id: 'tax', title: 'পেজ ৬: Tax & Payment (কর)', verified: true,
       intro: 'এই পেজে পোর্টাল নিজেই কর হিসাব করে। নিচের অঙ্কের সাথে মিলিয়ে নিন।',
@@ -307,6 +346,8 @@
         row('Net Payable', 'এখন দিতে হবে', 'check', Bn.tk(res.netPayable)),
         row('Save (Tax Computation)', 'নীল Save বোতাম', 'check', 'চাপুন'),
         row('Reset Calculation', 'হলুদ বোতাম', 'leave', 'চাপবেন না'),
+        row('Update Tax Payment Status', 'আগে কাটা কর দাবি', ledger.length ? 'check' : 'leave',
+          ledger.length ? 'চাপুন: আগের ধাপের মতো দাবি করুন (Source Tax ঘরে ' + Bn.tk(res.paid) + ' আসা উচিত)' : 'চাপবেন না (কাটা কর নেই)'),
         row('Pay Now', 'কর পরিশোধ', res.netPayable > 0 ? 'check' : 'leave',
           res.netPayable > 0 ? 'চাপুন: বিকাশ/নগদ/রকেট/কার্ড/ব্যাংক দিয়ে ' + Bn.tk(res.netPayable) + ' দিন' : 'চাপবেন না (কর নেই)')
       ],
