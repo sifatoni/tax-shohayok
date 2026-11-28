@@ -174,6 +174,17 @@ button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-c
   position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 28px;
   padding: 24px 18px; background: var(--surface); border-right: 1px solid var(--line);
 }
+.brand-link { background: none; border: 0; padding: 6px; margin: -6px; border-radius: 14px; text-align: left; transition: background .2s; }
+.brand-link:hover { background: var(--brand-50); }
+.home-btn {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 12px; margin-bottom: -16px;
+  border: 1.5px dashed var(--line-strong); border-radius: 12px; background: transparent; font-size: 17px; font-weight: 600; color: var(--ink-2);
+  transition: background .2s, border-color .2s;
+}
+.home-btn:hover { background: var(--brand-50); border-color: var(--brand-300); color: var(--brand-700); }
+.home-btn .st-dot { color: var(--brand-600); }
+.home-mini { display: none; color: var(--brand-700); }
+.home-mini:hover { background: var(--brand-50); color: var(--brand-700); }
 .stepper { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; position: relative; }
 .st button {
   width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 48px;
@@ -219,8 +230,11 @@ button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-c
 
 .actionbar {
   position: sticky; bottom: 0; z-index: 10; display: flex; justify-content: space-between; gap: 12px;
-  padding: 14px 0 20px; background: linear-gradient(to top, var(--bg) 70%, transparent);
+  padding: 14px 0 20px;
+  /* কোনো পট্টি নয়, পটভূমি দেখা যাক; বোতাম নিজেই অস্বচ্ছ ও ছায়াযুক্ত */
+  background: none;
 }
+.actionbar .btn { box-shadow: var(--shadow-2); }
 .actionbar .btn.primary { min-width: 200px; }
 
 /* ───────── ঘর ───────── */
@@ -456,6 +470,7 @@ input::placeholder { color: var(--line-strong); }
   .shell { grid-template-columns: 1fr; }
   .rail { display: none; }
   .mobile-brand { display: block; }
+  .home-mini { display: grid; }
   .mobile-brand .brand-text small { display: none; }
   .mobile-brand .logo { width: 36px; height: 36px; font-size: 14px; border-radius: 11px; }
   .mobile-brand .brand-text strong { font-size: 17px; }

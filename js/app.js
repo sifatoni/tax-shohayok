@@ -386,10 +386,15 @@
   }
 
   // ───────── কাঠামো ─────────
-  function brand() {
-    return h('div', { class: 'brand' },
+  // home = true হলে লোগোতে চাপলে হোম পেজে যায় (উত্তর মোছে না)
+  function brand(home) {
+    const kids = [
       h('span', { class: 'logo', 'aria-hidden': 'true' }, 'কর'),
-      h('span', { class: 'brand-text' }, h('strong', {}, 'কর সহায়ক'), h('small', {}, 'করবর্ষ ' + R.taxYearBn)));
+      h('span', { class: 'brand-text' }, h('strong', {}, 'কর সহায়ক'), h('small', {}, 'করবর্ষ ' + R.taxYearBn))
+    ];
+    return home
+      ? h('button', { type: 'button', class: 'brand brand-link', 'aria-label': 'হোম পেজে যান', onclick: () => go('welcome') }, ...kids)
+      : h('div', { class: 'brand' }, ...kids);
   }
 
   function rail(step) {
@@ -397,7 +402,9 @@
     const curGroup = groupOf(step);
     const curIdx = GROUPS.findIndex((g) => g.id === curGroup);
     return h('aside', { class: 'rail', 'aria-label': 'ধাপসমূহ' },
-      brand(),
+      brand(true),
+      h('button', { type: 'button', class: 'home-btn', onclick: () => go('welcome') },
+        h('span', { class: 'st-dot' }, Icon('home', 16)), h('span', {}, 'হোম পেজ')),
       h('ol', { class: 'stepper' }, GROUPS.filter((g) => steps.some((s) => groupOf(s) === g.id)).map((g) => {
         const gi = GROUPS.indexOf(g);
         const state = gi < curIdx ? 'done' : gi === curIdx ? 'current' : 'todo';
@@ -417,7 +424,8 @@
     const pct = Math.round((idx / (steps.length - 1)) * 100);
     return h('header', { class: 'topbar' },
       h('div', { class: 'topbar-row' },
-        h('div', { class: 'mobile-brand' }, brand()),
+        h('div', { class: 'mobile-brand' }, brand(true)),
+        h('button', { type: 'button', class: 'icon-btn home-mini', 'aria-label': 'হোম পেজে যান', onclick: () => go('welcome') }, Icon('home', 20)),
         h('span', { class: 'crumb' }, Icon((GROUPS.find((g) => g.id === groupOf(step)) || GROUPS[0]).icon, 16), groupOf(step) || '', h('span', { class: 'crumb-n' }, ' · ' + Bn.toBn(idx) + '/' + Bn.toBn(steps.length - 1))),
         h('span', { class: 'saved', 'aria-hidden': 'true' }, Icon('check', 14), 'সেভ হয়েছে'),
         h('div', { class: 'live', hidden: true }, h('span', {}, 'আনুমানিক কর'), h('strong', {}, ''))),
