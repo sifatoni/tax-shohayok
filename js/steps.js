@@ -33,7 +33,7 @@
         { key: 'profile.name', type: 'text', label: 'আপনার নাম (ঐচ্ছিক)', help: 'শুধু আপনার প্রিন্ট করা কাগজে দেখানোর জন্য। এটা কোথাও পাঠানো হয় না।' },
         {
           key: 'profile.gender', type: 'choice', label: 'আপনি কে?', options: [
-            { v: 'male', l: 'পুরুষ', icon: '👨' }, { v: 'female', l: 'নারী', icon: '👩' }, { v: 'third', l: 'তৃতীয় লিঙ্গ', icon: '🧑' }
+            { v: 'male', l: 'পুরুষ' }, { v: 'female', l: 'নারী' }, { v: 'third', l: 'তৃতীয় লিঙ্গ' }
           ]
         },
         { key: 'profile.dob', type: 'date', label: 'জন্মতারিখ', help: 'জাতীয় পরিচয়পত্রে যা আছে। ৬৫ বছর বা তার বেশি হলে করমুক্ত সীমা বেশি।' }
@@ -63,7 +63,7 @@
       fields: [
         {
           key: 'profile.location', type: 'choice', label: 'কর্মস্থল / ব্যবসার এলাকা (বাসা নয়)',
-          options: R.locations.map(function (l) { return { v: l.id, l: l.bn, icon: '📍' }; })
+          options: R.locations.map(function (l) { return { v: l.id, l: l.bn, icon: 'pin' }; })
         }
       ]
     },
@@ -76,14 +76,14 @@
       fields: [
         {
           key: 'sources', type: 'multi', options: [
-            { k: 'job', l: 'চাকরির বেতন', icon: '💼' },
-            { k: 'rent', l: 'বাড়ি/দোকান ভাড়া', icon: '🏠' },
-            { k: 'agri', l: 'কৃষি (ধান, মাছ, ফল)', icon: '🌾' },
-            { k: 'business', l: 'ব্যবসা বা পেশা (দোকান, ডাক্তার, উকিল, ফ্রিল্যান্সিং)', icon: '🏪' },
-            { k: 'financial', l: 'নিজের নামে সঞ্চয়পত্র/ব্যাংক সুদ/শেয়ারের লভ্যাংশ', icon: '🏦' },
-            { k: 'capital', l: 'শেয়ার, জমি বা ফ্ল্যাট বিক্রি করে লাভ', icon: '📈' },
-            { k: 'other', l: 'অন্যান্য আয় (সম্মানী, কমিশন)', icon: '➕' },
-            { k: 'gift', l: 'উপহার/সাহায্য (মা-বাবা, আত্মীয়ের কাছ থেকে)', icon: '🎁' }
+            { k: 'job', l: 'চাকরির বেতন', icon: 'briefcase' },
+            { k: 'rent', l: 'বাড়ি/দোকান ভাড়া', icon: 'home' },
+            { k: 'agri', l: 'কৃষি (ধান, মাছ, ফল)', icon: 'sprout' },
+            { k: 'business', l: 'ব্যবসা বা পেশা (দোকান, ডাক্তার, উকিল, ফ্রিল্যান্সিং)', icon: 'store' },
+            { k: 'financial', l: 'নিজের নামে সঞ্চয়পত্র/ব্যাংক সুদ/শেয়ারের লভ্যাংশ', icon: 'landmark' },
+            { k: 'capital', l: 'শেয়ার, জমি বা ফ্ল্যাট বিক্রি করে লাভ', icon: 'trending' },
+            { k: 'other', l: 'অন্যান্য আয় (সম্মানী, কমিশন)', icon: 'plus' },
+            { k: 'gift', l: 'উপহার/সাহায্য (মা-বাবা, আত্মীয়ের কাছ থেকে)', icon: 'gift' }
           ]
         },
         { type: 'info', text: 'মা-বাবার নামে কেনা সঞ্চয়পত্রের মুনাফার ভাগ আপনি পেলে সেটা আপনার আয় নয়, "উপহার"। ঋণ নিলে সেটা আয় নয়, পরে "দেনা" অংশে লিখবেন।' }

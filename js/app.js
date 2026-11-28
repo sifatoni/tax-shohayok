@@ -2,17 +2,30 @@
  * সব তথ্য শুধু ব্যবহারকারীর নিজের ফোন/কম্পিউটারের ব্রাউজারে থাকে (localStorage)। */
 (function () {
   'use strict';
-  const R = window.TAX_RULES, E = window.TaxEngine, Bn = window.Bn, STEPS = window.STEPS;
+  const R = window.TAX_RULES, E = window.TaxEngine, Bn = window.Bn, STEPS = window.STEPS, Icon = window.Icon;
   const KEY = 'tax-shohayok-2026-27';
   const app = document.getElementById('app');
+
+  // ধাপগুলোর বড় ভাগ (বাঁ পাশের তালিকা / মোবাইলের অগ্রগতি)
+  const GROUPS = [
+    { id: 'পরিচয়', icon: 'user' }, { id: 'আয়', icon: 'briefcase' }, { id: 'বিনিয়োগ', icon: 'trending' },
+    { id: 'সম্পদ', icon: 'landmark' }, { id: 'দেনা', icon: 'file' }, { id: 'খরচ', icon: 'cart' },
+    { id: 'যাচাই', icon: 'scale' }, { id: 'ফলাফল', icon: 'calc' }, { id: 'পোর্টাল', icon: 'external' }
+  ];
+  const CUSTOM_GROUP = { review: 'যাচাই', result: 'ফলাফল', guide: 'পোর্টাল' };
+  const groupOf = (st) => st.group || CUSTOM_GROUP[st.id] || null;
 
   // ───────── অবস্থা (state) ─────────
   let S = load() || { step: 'welcome' };
   function load() {
     try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; }
   }
+  let savedTimer;
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* প্রাইভেট মোডে সেভ নাও হতে পারে */ }
+    updateLive();
+    const tag = document.querySelector('.saved');
+    if (tag) { tag.classList.add('show'); clearTimeout(savedTimer); savedTimer = setTimeout(() => tag.classList.remove('show'), 1400); }
   }
   function get(obj, path) {
     return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
@@ -30,7 +43,8 @@
 
   // প্রশ্নের উত্তর → ইঞ্জিনের ইনপুট (মাসিক অঙ্ককে বছরের মোটে রূপান্তর)
   function normalize(s) {
-    const jobs = (s.sources && s.sources.job ? s.jobs || [] : []).map((j) => {
+    const on = (k) => !!(s.sources && s.sources[k]);
+    const jobs = (on('job') ? s.jobs || [] : []).map((j) => {
       const m = n(j.months) || 12;
       const others = [];
       if (n(j.leaveM)) others.push({ label: 'Leave Allowance', amount: n(j.leaveM) * m });
@@ -41,15 +55,14 @@
         conveyance: n(j.conveyanceM) * m, festival: n(j.festival), others: others, tds: n(j.tds)
       };
     });
-    const rentals = (s.sources && s.sources.rent ? s.rentals || [] : []).map((r) => Object.assign({}, r, {
+    const rentals = (on('rent') ? s.rentals || [] : []).map((r) => Object.assign({}, r, {
       annualRent: n(r.rentM) * (n(r.months) || 12)
     }));
     const e = s.expenses || {};
     const m12 = (k) => n(e[k + 'M']) * 12;
     const omitted = (s.priorOmitted || []).reduce((a, x) => a + n(x.value), 0);
-    const on = (k) => !!(s.sources && s.sources[k]);
     return {
-      profile: Object.assign({}, s.profile, { govtEmployee: (s.profile || {}).govtEmployee }),
+      profile: Object.assign({}, s.profile),
       jobs: jobs,
       rentals: rentals,
       agriculture: on('agri') ? s.agriculture || {} : {},
@@ -97,20 +110,26 @@
   function rich(text) {
     return h('span', { html: String(text).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>') });
   }
+  let uid = 0;
+  const nextId = () => 'f' + (++uid);
   function visibleSteps() { return STEPS.filter((st) => !st.when || st.when(S)); }
   function go(id) {
-    S.step = id; save(); render();
+    S.step = id; save(); render(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     Bn.stop();
   }
+  function firstStepOf(group) {
+    const st = visibleSteps().find((s) => groupOf(s) === group);
+    return st && st.id;
+  }
   function speakBtn(text) {
     return h('button', {
-      class: 'speak', type: 'button', title: 'শুনুন', 'aria-label': 'পড়ে শোনান',
+      class: 'speak', type: 'button', 'aria-label': 'প্রশ্নটা পড়ে শোনান',
       onclick: () => {
         // কম্পিউটারের Chrome-এ বাংলা কণ্ঠ থাকে না; Edge-এ (অনলাইন কণ্ঠ) আর Android-এর Chrome-এ থাকে
         if (!Bn.speak(text)) toast('এই ব্রাউজারে বাংলা কণ্ঠ নেই। কম্পিউটারে Microsoft Edge-এ খুলুন, অথবা Android ফোনের Chrome-এ খুলুন (ফোনের Settings → Text-to-speech-এ বাংলা চালু রাখুন)।');
       }
-    }, '🔊 শুনুন');
+    }, Icon('volume', 18), h('span', {}, 'শুনুন'));
   }
   let toastTimer;
   function toast(msg) {
@@ -121,28 +140,48 @@
   }
   function copyBtn(text) {
     return h('button', {
-      class: 'copy', type: 'button',
+      class: 'copy', type: 'button', 'aria-label': text + ' কপি করুন',
       onclick: async (ev) => {
+        const btn = ev.currentTarget;
         try { await navigator.clipboard.writeText(text); }
         catch (e) {
           const ta = h('textarea', {}, text); document.body.append(ta); ta.select();
           try { document.execCommand('copy'); } catch (e2) { /* কিছু করার নেই */ }
           ta.remove();
         }
-        ev.currentTarget.textContent = '✔ কপি হয়েছে';
-        const btn = ev.currentTarget; setTimeout(() => { btn.textContent = '📋 কপি'; }, 1500);
+        btn.classList.add('done'); btn.lastChild.textContent = 'কপি হয়েছে';
+        setTimeout(() => { btn.classList.remove('done'); btn.lastChild.textContent = 'কপি'; }, 1600);
       }
-    }, '📋 কপি');
+    }, Icon('copy', 16), h('span', {}, 'কপি'));
+  }
+  function callout(kind, ...kids) {
+    const ic = { info: 'info', warn: 'alert', ok: 'shield', bad: 'alert' }[kind];
+    return h('div', { class: 'callout ' + kind }, Icon(ic, 20), h('div', {}, ...kids));
+  }
+
+  // লেখার সাথে সাথে আনুমানিক কর
+  function updateLive() {
+    const el = document.querySelector('.live');
+    if (!el) return;
+    let res;
+    try { res = results().res; } catch (e) { return; }
+    const has = res.totalIncomeShown > 0;
+    el.hidden = !has;
+    if (!has) return;
+    el.querySelector('strong').textContent = res.netPayable > 0 ? Bn.tk(res.netPayable) : res.refundable > 0 ? 'ফেরত ' + Bn.tk(res.refundable) : '০ টাকা';
   }
 
   // ───────── ঘর (field) ─────────
-  function numberInput(obj, key, hintFn, opts) {
+  function numberInput(id, obj, key, hintFn, opts) {
     opts = opts || {};
     const cur = obj[key];
-    const hint = h('div', { class: 'hint' });
-    const update = () => { hint.textContent = hintFn ? hintFn(obj[key]) : ''; };
+    const hint = h('div', { class: 'hint', 'aria-live': 'polite' });
+    const update = () => {
+      const t = hintFn ? hintFn(obj[key]) : '';
+      hint.textContent = t; hint.hidden = !t;
+    };
     const input = h('input', {
-      type: 'text', inputmode: 'decimal', autocomplete: 'off',
+      id: id, type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'next',
       value: cur == null ? '' : String(cur), placeholder: opts.placeholder || '০',
       oninput: (ev) => {
         let v = Bn.parse(ev.target.value);
@@ -153,12 +192,14 @@
     });
     update();
     // "৳" চিহ্ন কিছু ফন্টে "৬" এর মতো দেখায়, তাই লেখায় "টাকা"
-    return [h('div', { class: 'money' }, input, h('span', { class: 'unit' }, opts.int ? opts.unit || '' : 'টাকা')), hint];
+    return [h('div', { class: 'input-wrap' + (opts.int ? ' short' : '') }, input, h('span', { class: 'unit' }, opts.int ? opts.unit || '' : 'টাকা')), hint];
   }
 
   function renderField(f, obj, rerender) {
     if (f.when && !f.when(obj)) return null;
-    const label = f.label ? h('label', { class: 'q' }, f.label) : null;
+    const id = nextId();
+    const labelTag = ['text', 'date', 'money', 'monthly', 'int'].includes(f.type) ? 'label' : 'div';
+    const label = f.label ? h(labelTag, { class: 'q', for: labelTag === 'label' ? id : null, id: id + '-l' }, f.label) : null;
     const help = f.help ? h('p', { class: 'help' }, rich(f.help)) : null;
     const wrap = (...kids) => h('div', { class: 'field field-' + f.type }, label, help, ...kids);
 
@@ -174,39 +215,39 @@
 
     switch (f.type) {
       case 'info':
-        return h('div', { class: 'info' }, '💡 ', rich(f.text));
+        return callout('info', rich(f.text));
       case 'text':
         return wrap(h('input', {
-          type: 'text', value: holder()[leaf] || '',
+          id: id, type: 'text', value: holder()[leaf] || '', autocomplete: 'off',
           oninput: (ev) => { holder()[leaf] = ev.target.value; save(); }
         }));
       case 'date':
         return wrap(h('input', {
-          type: 'date', value: holder()[leaf] || '', max: '2026-06-30',
+          id: id, type: 'date', value: holder()[leaf] || '', max: '2026-06-30',
           onchange: (ev) => { holder()[leaf] = ev.target.value; save(); }
         }));
       case 'money':
-        return wrap(...numberInput(holder(), leaf, (v) => (v ? '= ' + Bn.tk(v) : '')));
+        return wrap(...numberInput(id, holder(), leaf, (v) => (v ? '= ' + Bn.tk(v) : '')));
       case 'monthly': {
         const H = holder();
         const months = () => n(H[f.monthsKey]) || 12;
-        return wrap(...numberInput(H, leaf, (v) => (v ? 'বছরে (× ' + Bn.toBn(months()) + ' মাস) = ' + Bn.tk(v * months()) : '')));
+        return wrap(...numberInput(id, H, leaf, (v) => (v ? 'বছরে ' + Bn.tk(v * months()) + '  (মাসে × ' + Bn.toBn(months()) + ')' : '')));
       }
       case 'int': {
         const H = holder();
         if (H[leaf] == null && f.def != null) { H[leaf] = f.def; save(); }
         // মাস বদলালে (ঘর ছেড়ে গেলে) বছরের হিসাব নতুন করে দেখাতে আবার আঁকি
-        return wrap(...numberInput(H, leaf, null, { int: true, max: f.max, unit: f.unit, placeholder: f.def != null ? Bn.toBn(f.def) : '', onchange: rerender }));
+        return wrap(...numberInput(id, H, leaf, null, { int: true, max: f.max, unit: f.unit, placeholder: f.def != null ? Bn.toBn(f.def) : '', onchange: rerender }));
       }
       case 'choice':
       case 'yesno': {
         const H = holder();
         const opts = f.options || [{ v: true, l: 'হ্যাঁ' }, { v: false, l: 'না' }];
-        return wrap(h('div', { class: 'choices' + (f.type === 'yesno' ? ' two' : '') }, opts.map((o) =>
+        return wrap(h('div', { class: 'choices' + (f.type === 'yesno' ? ' two' : ''), role: 'radiogroup', 'aria-labelledby': id + '-l' }, opts.map((o) =>
           h('button', {
-            type: 'button', class: 'choice' + (H[leaf] === o.v ? ' on' : ''), 'aria-pressed': H[leaf] === o.v ? 'true' : 'false',
+            type: 'button', role: 'radio', class: 'choice' + (H[leaf] === o.v ? ' on' : ''), 'aria-checked': H[leaf] === o.v ? 'true' : 'false',
             onclick: () => { H[leaf] = o.v; save(); rerender(); }
-          }, o.icon ? h('span', { class: 'ico' }, o.icon) : null, o.l))));
+          }, o.icon ? Icon(o.icon, 20) : null, h('span', { class: 'choice-label' }, o.l), h('span', { class: 'radio' }, Icon('check', 14))))));
       }
       case 'multi': {
         const H = get(obj, f.key) || {};
@@ -215,7 +256,7 @@
           h('button', {
             type: 'button', class: 'tile' + (H[o.k] ? ' on' : ''), 'aria-pressed': H[o.k] ? 'true' : 'false',
             onclick: () => { H[o.k] = !H[o.k]; save(); rerender(); }
-          }, h('span', { class: 'ico' }, o.icon), h('span', {}, o.l), h('span', { class: 'tick' }, H[o.k] ? '✔' : '')))));
+          }, h('span', { class: 'tile-ico' }, Icon(o.icon, 22)), h('span', { class: 'tile-label' }, o.l), h('span', { class: 'checkbox' }, Icon('check', 14))))));
       }
       case 'list': {
         let arr = get(obj, f.key);
@@ -223,74 +264,161 @@
         while (arr.length < (f.min || 0)) arr.push({});
         const cards = arr.map((item, i) => h('div', { class: 'item' },
           h('div', { class: 'item-head' },
+            h('span', { class: 'item-badge' }, Bn.toBn(i + 1)),
             h('strong', {}, f.itemLabel + ' ' + Bn.toBn(i + 1)),
             arr.length > (f.min || 0) ? h('button', {
-              type: 'button', class: 'link danger',
+              type: 'button', class: 'icon-btn danger', 'aria-label': f.itemLabel + ' ' + Bn.toBn(i + 1) + ' মুছুন',
               onclick: () => { if (confirm('এটা মুছে ফেলবেন?')) { arr.splice(i, 1); save(); rerender(); } }
-            }, '✕ মুছুন') : null),
+            }, Icon('x', 18)) : null),
           f.fields.map((sf) => renderField(sf, item, rerender))));
         return wrap(cards, h('button', {
           type: 'button', class: 'add', onclick: () => { arr.push({}); save(); rerender(); }
-        }, f.addLabel));
+        }, Icon('plus', 20), f.addLabel.replace(/^\+\s*/, '')));
       }
     }
     return null;
   }
 
-  // ───────── স্ক্রিন ─────────
-  function header(step) {
+  // ───────── কাঠামো ─────────
+  function brand() {
+    return h('div', { class: 'brand' },
+      h('span', { class: 'logo', 'aria-hidden': 'true' }, 'কর'),
+      h('span', { class: 'brand-text' }, h('strong', {}, 'কর সহায়ক'), h('small', {}, 'করবর্ষ ' + R.taxYearBn)));
+  }
+
+  function rail(step) {
+    const steps = visibleSteps();
+    const curGroup = groupOf(step);
+    const curIdx = GROUPS.findIndex((g) => g.id === curGroup);
+    return h('aside', { class: 'rail', 'aria-label': 'ধাপসমূহ' },
+      brand(),
+      h('ol', { class: 'stepper' }, GROUPS.filter((g) => steps.some((s) => groupOf(s) === g.id)).map((g) => {
+        const gi = GROUPS.indexOf(g);
+        const state = gi < curIdx ? 'done' : gi === curIdx ? 'current' : 'todo';
+        return h('li', { class: 'st ' + state },
+          h('button', { type: 'button', 'aria-current': state === 'current' ? 'step' : null, onclick: () => go(firstStepOf(g.id)) },
+            h('span', { class: 'st-dot' }, state === 'done' ? Icon('check', 14) : Icon(g.icon, 16)),
+            h('span', {}, g.id)));
+      })),
+      h('div', { class: 'rail-foot' },
+        h('p', {}, Icon('lock', 16), 'তথ্য শুধু এই ডিভাইসে থাকে'),
+        h('p', { class: 'beta-note' }, 'পরীক্ষামূলক সংস্করণ')));
+  }
+
+  function topbar(step) {
     const steps = visibleSteps();
     const idx = steps.findIndex((s) => s.id === step.id);
     const pct = Math.round((idx / (steps.length - 1)) * 100);
-    return h('header', { class: 'top' },
-      h('div', { class: 'beta' }, 'পরীক্ষামূলক সংস্করণ: কিছু নিয়ম এখনো যাচাই হচ্ছে। পোর্টালের হিসাবই চূড়ান্ত।'),
-      h('div', { class: 'brand' }, h('span', { class: 'logo' }, 'কর'), h('span', {}, 'কর সহায়ক'), h('small', {}, 'করবর্ষ ' + R.taxYearBn)),
-      step.id !== 'welcome' ? h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 },
-        h('div', { class: 'bar', style: 'width:' + pct + '%' })) : null,
-      step.group ? h('div', { class: 'crumb' }, step.group + ' · ধাপ ' + Bn.toBn(idx) + ' / ' + Bn.toBn(steps.length - 1)) : null);
+    return h('header', { class: 'topbar' },
+      h('div', { class: 'topbar-row' },
+        h('div', { class: 'mobile-brand' }, brand()),
+        h('span', { class: 'crumb' }, Icon((GROUPS.find((g) => g.id === groupOf(step)) || GROUPS[0]).icon, 16), groupOf(step) || '', h('span', { class: 'crumb-n' }, ' · ' + Bn.toBn(idx) + '/' + Bn.toBn(steps.length - 1))),
+        h('span', { class: 'saved', 'aria-hidden': 'true' }, Icon('check', 14), 'সেভ হয়েছে'),
+        h('div', { class: 'live', hidden: true }, h('span', {}, 'আনুমানিক কর'), h('strong', {}, ''))),
+      h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'অগ্রগতি', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 },
+        h('div', { class: 'bar', style: 'width:' + pct + '%' })));
   }
 
-  function nav(step) {
+  function actionbar(step) {
     const steps = visibleSteps();
     const i = steps.findIndex((s) => s.id === step.id);
     const prev = steps[i - 1], next = steps[i + 1];
-    return h('nav', { class: 'nav' },
-      prev ? h('button', { type: 'button', class: 'btn ghost', onclick: () => go(prev.id) }, '← আগের') : h('span'),
-      next ? h('button', { type: 'button', class: 'btn primary', onclick: () => go(next.id) }, step.id === 'welcome' ? 'শুরু করুন →' : 'পরের ধাপ →') : null);
+    const nextLabel = next && next.id === 'review' ? 'হিসাব মিলিয়ে দেখুন' : next && next.id === 'result' ? 'কর দেখুন' : next && next.id === 'guide' ? 'পোর্টালের নির্দেশিকা' : 'পরের ধাপ';
+    return h('nav', { class: 'actionbar', 'aria-label': 'ধাপ বদলান' },
+      prev ? h('button', { type: 'button', class: 'btn ghost', onclick: () => go(prev.id) }, Icon('left', 18), h('span', {}, 'আগের')) : h('span'),
+      next ? h('button', { type: 'button', class: 'btn primary', onclick: () => go(next.id) }, h('span', {}, nextLabel), Icon('right', 18))
+        : h('button', { type: 'button', class: 'btn ghost', onclick: () => window.print() }, Icon('printer', 18), h('span', {}, 'প্রিন্ট / PDF')));
   }
 
+  // ───────── স্ক্রিন ─────────
   function renderWelcome() {
     const hasData = Object.keys(S).length > 1;
-    return h('section', { class: 'card hero' },
-      h('h1', {}, 'আয়কর রিটার্ন, সহজ বাংলায়'),
-      h('p', { class: 'lead' }, 'কয়েকটা সহজ প্রশ্নের উত্তর দিন। আমরা আপনার কর হিসাব করব, আর etaxnbr.gov.bd পোর্টালের ', h('strong', {}, 'প্রতিটি পেজের কোন ঘরে কী লিখবেন'), ' তা দেখিয়ে দেব।'),
-      speakBtn('আয়কর রিটার্ন, সহজ বাংলায়। কয়েকটা সহজ প্রশ্নের উত্তর দিন। আমরা আপনার কর হিসাব করব, আর পোর্টালের প্রতিটি পেজে কোন ঘরে কী লিখবেন তা দেখিয়ে দেব।'),
-      h('div', { class: 'need' },
-        h('h3', {}, 'হাতের কাছে রাখুন'),
-        h('ul', {},
-          h('li', {}, '🪪 জাতীয় পরিচয়পত্র ও TIN'),
-          h('li', {}, '📄 বেতনের কাগজ / পে-স্লিপ'),
-          h('li', {}, '🏦 ব্যাংক স্টেটমেন্ট (৩০ জুন ২০২৬ এর ব্যালান্স)'),
-          h('li', {}, '🧾 সঞ্চয়পত্র/ডিপিএস/বিমার কাগজ (থাকলে)'),
-          h('li', {}, '📑 গত বছরের রিটার্নের কপি (থাকলে)'))),
-      h('div', { class: 'privacy' }, '🔒 আপনার তথ্য শুধু এই ফোন/কম্পিউটারেই থাকে। কোথাও পাঠানো হয় না। পাসওয়ার্ড বা OTP আমরা কখনো চাই না।'),
-      h('div', { class: 'row' },
-        h('button', { type: 'button', class: 'btn primary big', onclick: () => go(visibleSteps()[1].id) }, hasData ? 'যেখানে ছিলেন সেখান থেকে চালিয়ে যান →' : 'শুরু করুন →'),
-        hasData ? h('button', {
-          type: 'button', class: 'btn ghost', onclick: () => {
-            if (confirm('সব উত্তর মুছে নতুন করে শুরু করবেন?')) { S = { step: 'welcome' }; save(); render(); }
-          }
-        }, 'নতুন করে শুরু') : null),
-      h('p', { class: 'small' }, 'এটা NBR-এর কোনো সরকারি সেবা নয়। চূড়ান্ত কর পোর্টাল নিজেই হিসাব করে।'));
+    const firstId = visibleSteps()[1].id;
+    return h('div', { class: 'welcome' },
+      h('header', { class: 'welcome-top' }, brand(), h('span', { class: 'beta-chip' }, 'পরীক্ষামূলক')),
+      h('section', { class: 'hero' },
+        h('div', { class: 'hero-text' },
+          h('p', { class: 'eyebrow' }, Icon('sparkles', 16), 'করবর্ষ ' + R.taxYearBn + ' · বিনামূল্যে'),
+          h('h1', {}, 'আয়কর রিটার্ন, ', h('span', { class: 'hl' }, 'সহজ বাংলায়')),
+          h('p', { class: 'lead' }, 'কয়েকটা সহজ প্রশ্নের উত্তর দিন। আমরা আপনার কর হিসাব করব, আর পোর্টালের প্রতিটি ঘরে কী লিখবেন তা দেখিয়ে দেব।'),
+          h('div', { class: 'hero-cta' },
+            h('button', { type: 'button', class: 'btn primary big', onclick: () => go(hasData && S.lastStep ? S.lastStep : firstId) },
+              h('span', {}, hasData ? 'যেখানে ছিলেন সেখান থেকে চালিয়ে যান' : 'শুরু করুন'), Icon('right', 20)),
+            speakBtn('আয়কর রিটার্ন, সহজ বাংলায়। কয়েকটা সহজ প্রশ্নের উত্তর দিন। আমরা আপনার কর হিসাব করব, আর পোর্টালের প্রতিটি ঘরে কী লিখবেন তা দেখিয়ে দেব।')),
+          h('ul', { class: 'trust' },
+            h('li', {}, Icon('clock', 18), '১৫–২০ মিনিট'),
+            h('li', {}, Icon('lock', 18), 'তথ্য শুধু আপনার ফোনে'),
+            h('li', {}, Icon('shield', 18), 'পাসওয়ার্ড/OTP লাগে না'))),
+        h('div', { class: 'hero-art', 'aria-hidden': 'true' }, heroArt())),
+      h('section', { class: 'how' },
+        h('h2', {}, 'কীভাবে কাজ করে'),
+        h('ol', { class: 'how-steps' },
+          howStep('১', 'edit', 'প্রশ্নের উত্তর দিন', 'বেতন, খরচ, সম্পদ: মাসিক অঙ্কে লিখুন, বছরের হিসাব আমরা করব।'),
+          howStep('২', 'scale', 'হিসাব মিলিয়ে নিন', 'আয়, খরচ আর সম্পদ মিলছে কি না আগেই দেখে নিন।'),
+          howStep('৩', 'external', 'পোর্টালে বসান', 'etaxnbr.gov.bd-এর প্রতিটি ঘরে কী লিখবেন, কপি বোতামসহ।'))),
+      h('section', { class: 'need' },
+        h('h2', {}, 'হাতের কাছে রাখুন'),
+        h('ul', { class: 'need-list' },
+          needItem('id', 'জাতীয় পরিচয়পত্র ও TIN'),
+          needItem('file', 'বেতনের কাগজ / পে-স্লিপ'),
+          needItem('landmark', 'ব্যাংক স্টেটমেন্ট (৩০ জুন ২০২৬)'),
+          needItem('trending', 'সঞ্চয়পত্র/ডিপিএস/বিমার কাগজ'),
+          needItem('file', 'গত বছরের রিটার্নের কপি'))),
+      hasData ? h('p', { class: 'restart' }, h('button', {
+        type: 'button', class: 'link', onclick: () => {
+          if (confirm('সব উত্তর মুছে নতুন করে শুরু করবেন?')) { S = { step: 'welcome' }; save(); render(); }
+        }
+      }, Icon('refresh', 16), 'সব মুছে নতুন করে শুরু')) : null,
+      h('footer', { class: 'foot' }, 'এটা NBR-এর কোনো সরকারি সেবা নয়। কিছু নিয়ম এখনো যাচাই হচ্ছে; চূড়ান্ত কর পোর্টাল নিজেই হিসাব করে।'));
+  }
+  function howStep(num, icon, title, text) {
+    return h('li', {}, h('span', { class: 'how-num' }, num), h('span', { class: 'how-ico' }, Icon(icon, 22)), h('h3', {}, title), h('p', {}, text));
+  }
+  function needItem(icon, text) { return h('li', {}, Icon(icon, 20), text); }
+  function heroArt() {
+    const d = h('div', { class: 'art' });
+    d.innerHTML =
+      '<svg viewBox="0 0 320 300" role="presentation">' +
+      '<defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--brand-300)"/><stop offset="1" stop-color="var(--brand-600)"/></linearGradient></defs>' +
+      '<circle cx="160" cy="150" r="128" fill="var(--brand-50)"/>' +
+      '<circle cx="232" cy="78" r="34" fill="var(--accent-200)"/>' +
+      '<rect x="86" y="52" width="150" height="196" rx="18" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>' +
+      '<rect x="106" y="80" width="80" height="10" rx="5" fill="var(--brand-200)"/>' +
+      '<rect x="106" y="104" width="110" height="8" rx="4" fill="var(--line)"/>' +
+      '<rect x="106" y="122" width="96" height="8" rx="4" fill="var(--line)"/>' +
+      '<rect x="106" y="150" width="110" height="34" rx="10" fill="url(#g1)"/>' +
+      '<rect x="118" y="162" width="56" height="10" rx="5" fill="#fff" opacity=".9"/>' +
+      '<rect x="106" y="198" width="52" height="30" rx="9" fill="var(--brand-50)"/>' +
+      '<rect x="164" y="198" width="52" height="30" rx="9" fill="var(--brand-50)"/>' +
+      '<circle cx="236" cy="226" r="30" fill="var(--brand-600)"/>' +
+      '<path d="M222 226l10 10 18-20" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>';
+    return d;
+  }
+
+  function stepHead(icon, title, speakText, sub) {
+    return h('div', { class: 'step-head' },
+      h('span', { class: 'step-ico' }, Icon(icon, 22)),
+      h('div', { class: 'step-titles' }, h('h1', {}, title), sub ? h('p', { class: 'sub' }, rich(sub)) : null),
+      speakText ? speakBtn(speakText) : null);
   }
 
   function renderReview() {
     const { data, res } = results();
     const diff = res.difference;
-    const box = h('section', { class: 'card' },
-      h('h2', {}, 'হিসাব মিলছে কি না'),
-      speakBtn('আপনার টাকা কোথা থেকে এলো আর কোথায় গেল, তা মিলতে হবে। পার্থক্য শূন্য হলে রিটার্ন ঠিক আছে।'),
-      h('p', { class: 'help' }, 'পোর্টাল দেখে: বছরে যত টাকা এসেছে = যত খরচ হয়েছে + সম্পদ যত বেড়েছে। দুই পাশ সমান হতে হবে।'),
+    const ok = Math.abs(diff) <= 1;
+    const maxV = Math.max(res.sources, res.totalOutflow, 1);
+    const bar = (label, v, cls) => h('div', { class: 'vbar ' + cls },
+      h('div', { class: 'vbar-top' }, h('span', {}, label), h('strong', {}, Bn.tk(v))),
+      h('div', { class: 'vbar-track' }, h('div', { class: 'vbar-fill', style: 'width:' + Math.max(2, Math.round(Math.abs(v) / maxV * 100)) + '%' })));
+    const card = h('section', { class: 'card' },
+      stepHead('scale', 'হিসাব মিলছে কি না', 'আপনার টাকা কোথা থেকে এলো আর কোথায় গেল, তা মিলতে হবে। পার্থক্য শূন্য হলে রিটার্ন ঠিক আছে।',
+        'পোর্টাল দেখে: বছরে যত টাকা **এসেছে** = যত **খরচ** হয়েছে + সম্পদ যত **বেড়েছে**।'),
+      h('div', { class: 'status ' + (ok ? 'ok' : 'bad') },
+        h('span', { class: 'status-ico' }, Icon(ok ? 'check' : 'alert', 26)),
+        h('div', {}, h('strong', {}, ok ? 'হিসাব মিলেছে!' : 'পার্থক্য: ' + Bn.tk(diff)),
+          h('span', {}, ok ? 'পোর্টালে "Difference" ০ দেখাবে।' : 'নিচে দেখুন কোথায় ঠিক করতে হবে।'))),
+      h('div', { class: 'bars' }, bar('টাকা এসেছে', res.sources, 'in'), bar('টাকা গেছে', res.totalOutflow, 'out')),
       h('div', { class: 'ledger' },
         h('div', { class: 'col' },
           h('h4', {}, 'টাকা এসেছে'),
@@ -303,49 +431,48 @@
           line('সংসার খরচ + কর', res.expenseAndTax),
           line('দেওয়া উপহার/লোকসান', res.otherOutflow),
           line('নিট সম্পদ বেড়েছে (' + Bn.tk(res.priorNetWealth) + ' → ' + Bn.tk(res.netWealth) + ')', res.changeNetWealth),
-          line('মোট', res.totalOutflow, true))),
-      h('div', { class: 'diff ' + (Math.abs(diff) <= 1 ? 'ok' : 'bad') },
-        Math.abs(diff) <= 1 ? '✅ পার্থক্য ০। হিসাব মিলেছে!' : '⚠️ পার্থক্য: ' + Bn.tk(diff)));
+          line('মোট', res.totalOutflow, true))));
 
-    if (Math.abs(diff) > 1) {
-      const fix = h('div', { class: 'fix' });
+    if (!ok) {
       if (diff > 0) {
-        fix.append(
-          h('p', {}, h('strong', {}, Bn.tk(diff)), ' এসেছে কিন্তু কোথায় গেছে তা লেখা নেই। সম্ভাব্য কারণ:'),
-          h('ul', {},
+        card.append(h('div', { class: 'fix' },
+          h('h3', {}, Bn.tk(diff) + ' এসেছে, কিন্তু কোথায় গেছে লেখা নেই'),
+          h('ul', { class: 'reasons' },
             h('li', {}, 'কোনো খরচ বাদ পড়েছে (চিকিৎসা, অনুষ্ঠান, আত্মীয়কে দেওয়া টাকা)'),
             h('li', {}, 'কোনো সম্পদ বাদ পড়েছে (ব্যাংক হিসাব, ডিপিএস, নগদ)')),
-          h('div', { class: 'row' },
-            h('button', { type: 'button', class: 'btn ghost', onclick: () => go('specialExpenses') }, 'খরচ দেখুন'),
-            h('button', { type: 'button', class: 'btn ghost', onclick: () => go('cash') }, 'সম্পদ দেখুন')),
-          h('p', { class: 'small' }, 'নিশ্চিত হলে যে এই টাকা সংসার/চিকিৎসায় খরচ হয়েছে:'),
-          h('button', {
-            type: 'button', class: 'btn primary', onclick: () => {
-              if (!confirm(Bn.tk(diff) + ' "চিকিৎসা ও অন্যান্য খরচ" এ যোগ হবে। এটা কি আসলেই খরচ হয়েছিল?')) return;
-              set(S, 'expenses.other', n(get(S, 'expenses.other')) + diff); save(); render();
-            }
-          }, 'হ্যাঁ, এটা খরচ হয়েছে — যোগ করুন'));
+          h('div', { class: 'chips' },
+            chipBtn('খরচ দেখুন', 'cart', () => go('specialExpenses')),
+            chipBtn('সম্পদ দেখুন', 'landmark', () => go('cash'))),
+          h('div', { class: 'confirm-box' },
+            h('p', {}, 'নিশ্চিত যে এই টাকা সংসার বা চিকিৎসায় খরচ হয়েছে?'),
+            h('button', {
+              type: 'button', class: 'btn primary', onclick: () => {
+                if (!confirm(Bn.tk(diff) + ' "চিকিৎসা ও অন্যান্য খরচ" এ যোগ হবে। এটা কি আসলেই খরচ হয়েছিল?')) return;
+                set(S, 'expenses.other', n(get(S, 'expenses.other')) + diff); save(); render();
+              }
+            }, Icon('check', 18), h('span', {}, 'হ্যাঁ, খরচে যোগ করুন')))));
       } else {
-        fix.append(
-          h('p', {}, 'খরচ আর জমার পরিমাণ আয়ের চেয়ে ', h('strong', {}, Bn.tk(-diff)), ' বেশি। এই টাকা কোথা থেকে এলো তা দেখাতে হবে:'),
-          h('ul', {},
-            h('li', {}, 'কারো কাছ থেকে ঋণ নিয়েছেন? → দেনা অংশে লিখুন'),
-            h('li', {}, 'মা-বাবা/আত্মীয়ের উপহার পেয়েছেন? → আয়ের উৎসে "উপহার" বাছুন'),
-            h('li', {}, 'গত বছরের জমানো টাকা খরচ করেছেন? → গত বছরের নিট সম্পদ ঠিক আছে কি না দেখুন'),
-            h('li', {}, 'খরচ বেশি লিখে ফেলেছেন? → খরচ আবার দেখুন')),
-          h('div', { class: 'row' },
-            h('button', { type: 'button', class: 'btn ghost', onclick: () => go('liabilities') }, 'দেনা'),
-            h('button', { type: 'button', class: 'btn ghost', onclick: () => go('sources') }, 'উপহার'),
-            h('button', { type: 'button', class: 'btn ghost', onclick: () => go('prior') }, 'গত বছরের সম্পদ'),
-            h('button', { type: 'button', class: 'btn ghost', onclick: () => go('expenses') }, 'খরচ')));
+        card.append(h('div', { class: 'fix' },
+          h('h3', {}, 'খরচ আর জমা আয়ের চেয়ে ' + Bn.tk(-diff) + ' বেশি'),
+          h('p', {}, 'এই টাকা কোথা থেকে এলো তা দেখাতে হবে:'),
+          h('ul', { class: 'reasons' },
+            h('li', {}, 'কারো কাছ থেকে ঋণ নিয়েছেন? → দেনা'),
+            h('li', {}, 'মা-বাবা/আত্মীয়ের উপহার পেয়েছেন? → উপহার'),
+            h('li', {}, 'গত বছরের জমানো টাকা খরচ করেছেন? → গত বছরের সম্পদ'),
+            h('li', {}, 'খরচ বেশি লিখে ফেলেছেন? → খরচ')),
+          h('div', { class: 'chips' },
+            chipBtn('দেনা', 'file', () => go('liabilities')),
+            chipBtn('উপহার', 'gift', () => go('sources')),
+            chipBtn('গত বছরের সম্পদ', 'landmark', () => go('prior')),
+            chipBtn('খরচ', 'cart', () => go('expenses')))));
       }
-      box.append(fix);
     }
     if (n(data.expenses.food) === 0 && res.expenseAndTax === 0) {
-      box.append(h('div', { class: 'warn' }, 'আপনি কোনো খরচ লেখেননি। সবারই কিছু না কিছু সংসার খরচ থাকে। খরচ ০ দেখালে রিটার্ন প্রশ্নবিদ্ধ হতে পারে।'));
+      card.append(callout('warn', 'আপনি কোনো খরচ লেখেননি। সবারই কিছু না কিছু সংসার খরচ থাকে। খরচ ০ দেখালে রিটার্ন প্রশ্নবিদ্ধ হতে পারে।'));
     }
-    return box;
+    return card;
   }
+  function chipBtn(label, icon, fn) { return h('button', { type: 'button', class: 'chip', onclick: fn }, Icon(icon, 16), label); }
   function line(label, v, total) {
     return h('div', { class: 'line' + (total ? ' total' : '') }, h('span', {}, label), h('span', { class: 'amt' }, Bn.tk(v)));
   }
@@ -361,7 +488,7 @@
     if (res.capitalGains.reducedRateTax > 0 || res.capitalGains.exempt > 0) unverified.push('মূলধনী মুনাফা');
     if (res.agricultureNet > 0) unverified.push('কৃষি আয়');
 
-    const steps = [
+    const rows = [
       ['মোট আয় (রিটার্নে দেখানো)', res.totalIncomeShown],
       res.employment.exempt ? ['বেতনের করমুক্ত অংশ (আলাদা, এতে কর নেই)', res.employment.exempt] : null,
       ['আপনার করমুক্ত সীমা (' + res.threshold.reasons.join(', ') + ')', res.threshold.value],
@@ -375,67 +502,115 @@
       res.paid ? ['আগেই কাটা/দেওয়া কর', -res.paid] : null
     ].filter(Boolean);
 
-    const headline = res.netPayable > 0
-      ? 'আপনাকে আরও ' + Bn.tk(res.netPayable) + ' কর দিতে হবে'
-      : res.refundable > 0 ? 'আপনি ' + Bn.tk(res.refundable) + ' বেশি দিয়েছেন (ফেরত পাওয়ার যোগ্য)'
-        : 'আপনাকে কোনো কর দিতে হবে না';
+    const due = res.netPayable > 0, refund = res.refundable > 0;
+    const big = due ? Bn.tk(res.netPayable) : refund ? Bn.tk(res.refundable) : '০ টাকা';
+    const caption = due ? 'আরও কর দিতে হবে' : refund ? 'বেশি দিয়েছেন — ফেরত পাওয়ার যোগ্য' : 'আপনাকে কোনো কর দিতে হবে না';
     return h('section', { class: 'card' },
-      h('h2', {}, 'আপনার কর'),
-      h('div', { class: 'big-number ' + (res.netPayable > 0 ? 'due' : 'zero') }, headline),
-      speakBtn(headline + '। মোট আয় ' + Bn.tk(res.totalIncomeShown) + '।'),
-      h('div', { class: 'ledger single' }, steps.map((s) => line(s[0], s[1]))),
-      res.slab.rows.length ? h('details', {}, h('summary', {}, 'ধাপ অনুযায়ী কর কীভাবে হলো'),
+      stepHead('calc', 'আপনার কর', caption + '। ' + 'মোট আয় ' + Bn.tk(res.totalIncomeShown) + '।'),
+      h('div', { class: 'result-hero ' + (due ? 'due' : 'zero') },
+        h('span', { class: 'result-cap' }, caption),
+        h('span', { class: 'result-big' }, big),
+        h('span', { class: 'result-meta' }, 'মোট আয় ' + Bn.tk(res.totalIncomeShown) + ' · করমুক্ত সীমা ' + Bn.tk(res.threshold.value))),
+      h('ol', { class: 'breakdown' }, rows.map((r, i) => h('li', { class: i === rows.length - 1 || r[0] === 'মোট কর' ? 'strong' : '' },
+        h('span', {}, r[0]), h('span', { class: 'amt' }, Bn.tk(r[1]))))),
+      res.slab.rows.length ? h('details', { class: 'more' }, h('summary', {}, 'ধাপ অনুযায়ী কর কীভাবে হলো', Icon('chevron', 18)),
         h('div', {}, res.slab.rows.map((r) => line(Bn.tk(r.amount) + ' × ' + Bn.toBn(Math.round(r.rate * 100)) + '%', r.tax)))) : null,
-      !res.aboveThreshold && res.totalIncomeShown > 0 ? h('p', { class: 'info' }, '💡 আপনার আয় করমুক্ত সীমার নিচে, তাই কর ০। তবুও রিটার্ন জমা দেওয়া উচিত: TIN থাকলে বা মোট আয় সীমার বেশি হলে রিটার্ন বাধ্যতামূলক।') : null,
-      unverified.length ? h('div', { class: 'warn' }, '⚠️ যাচাই প্রয়োজন: ' + unverified.join(', ') + '। এসব নিয়মে সূত্রগুলোর মধ্যে মতভেদ আছে। পোর্টালের হিসাবই চূড়ান্ত।') : null,
-      Math.abs(res.difference) > 1 ? h('div', { class: 'warn' }, '⚠️ সম্পদ-খরচের হিসাব এখনো মেলেনি (পার্থক্য ' + Bn.tk(res.difference) + ')। আগের ধাপে ঠিক করে নিন।') : null);
+      !res.aboveThreshold && res.totalIncomeShown > 0 ? callout('info', 'আপনার আয় করমুক্ত সীমার নিচে, তাই কর ০। তবুও রিটার্ন জমা দেওয়া উচিত: TIN থাকলে বা মোট আয় সীমার বেশি হলে রিটার্ন বাধ্যতামূলক।') : null,
+      unverified.length ? callout('warn', h('strong', {}, 'যাচাই প্রয়োজন: '), unverified.join(', ') + '। এসব নিয়মে সূত্রগুলোর মধ্যে মতভেদ আছে। পোর্টালের হিসাবই চূড়ান্ত।') : null,
+      Math.abs(res.difference) > 1 ? callout('bad', 'সম্পদ-খরচের হিসাব এখনো মেলেনি (পার্থক্য ' + Bn.tk(res.difference) + ')। ', h('button', { type: 'button', class: 'link', onclick: () => go('review') }, 'ঠিক করুন')) : null);
   }
 
+  const KIND = {
+    type: { icon: 'keyboard', label: 'লিখুন' },
+    select: { icon: 'pointer', label: 'বাছুন' },
+    tick: { icon: 'tick', label: 'টিক দিন' },
+    leave: { icon: 'ban', label: 'খালি / চাপবেন না' },
+    check: { icon: 'eye', label: 'মিলিয়ে দেখুন' }
+  };
   function renderGuide() {
     const { data, res } = results();
     const pages = window.PortalGuide.build(S, data, res);
-    const kindIcon = { type: '⌨️', select: '👆', tick: '☑️', leave: '⛔', check: '👀' };
+    S.done = S.done || {};
+    const doneCount = pages.filter((p) => S.done[p.id]).length;
+    const firstOpen = pages.find((p) => !S.done[p.id]);
     return h('section', { class: 'guide' },
       h('div', { class: 'card' },
-        h('h2', {}, 'পোর্টালে কী লিখবেন'),
-        h('p', {}, '১) ', h('a', { href: R.portalUrl, target: '_blank', rel: 'noopener' }, 'etaxnbr.gov.bd'), ' খুলে নিজের মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে লগইন করুন। ২) নিচের পেজগুলো এক এক করে মিলিয়ে পূরণ করুন। "📋 কপি" চাপলে সংখ্যা কপি হবে, পোর্টালের ঘরে পেস্ট করুন।'),
-        h('div', { class: 'legend' }, '⌨️ লিখুন · 👆 বাছুন · ☑️ টিক দিন · ⛔ খালি রাখুন/চাপবেন না · 👀 মিলিয়ে দেখুন'),
-        h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => window.print() }, '🖨️ প্রিন্ট / PDF'))),
-      pages.map((p) => h('article', { class: 'card page' + (p.verified ? '' : ' unverified') },
-        h('h3', {}, p.title),
-        !p.verified ? h('div', { class: 'badge' }, 'এই পেজ এখনো যাচাই হয়নি: ঘরের নাম কিছুটা আলাদা হতে পারে') : null,
-        p.intro ? h('p', { class: 'help' }, p.intro) : null,
-        h('ol', { class: 'rows' }, p.rows.map((r) => h('li', { class: 'r r-' + r.kind },
-          h('div', { class: 'lab' }, h('span', { class: 'k' }, kindIcon[r.kind] || ''), h('code', {}, r.label), r.bn ? h('small', {}, r.bn) : null),
-          h('div', { class: 'val' },
-            h('span', { class: r.sub ? 'typed' : '' }, r.value, r.sub ? h('small', {}, r.sub) : null),
-            r.copy ? copyBtn(r.copy) : null)))),
-        p.warn ? h('div', { class: 'warn' }, '⚠️ ' + p.warn) : null,
-        p.after ? h('p', { class: 'after' }, '➡️ ' + p.after) : null)),
-      h('div', { class: 'card' },
-        h('p', {}, 'সাহায্য লাগলে NBR কল সেন্টার: ', h('a', { href: 'tel:' + R.helpline }, Bn.toBn(R.helpline))),
+        stepHead('external', 'পোর্টালে কী লিখবেন', 'etaxnbr ডট gov ডট bd খুলে লগইন করুন। তারপর নিচের পেজগুলো এক এক করে মিলিয়ে পূরণ করুন।'),
+        h('ol', { class: 'guide-intro' },
+          h('li', {}, h('a', { href: R.portalUrl, target: '_blank', rel: 'noopener', class: 'btn primary' }, h('span', {}, 'etaxnbr.gov.bd খুলুন'), Icon('external', 18))),
+          h('li', {}, 'নিজের TIN ও পাসওয়ার্ড দিয়ে লগইন করুন। পাসওয়ার্ড বা OTP কাউকে দেবেন না।'),
+          h('li', {}, 'নিচের পেজগুলো এক এক করে মিলিয়ে পূরণ করুন। "কপি" চাপলে সংখ্যা কপি হবে, পোর্টালের ঘরে পেস্ট করুন। শেষ হলে "পূরণ করেছি" চাপুন।')),
+        h('div', { class: 'guide-progress' },
+          h('div', { class: 'gp-top' }, h('span', {}, 'অগ্রগতি'), h('strong', {}, Bn.toBn(doneCount) + ' / ' + Bn.toBn(pages.length) + ' পেজ')),
+          h('div', { class: 'progress' }, h('div', { class: 'bar', style: 'width:' + Math.round(doneCount / pages.length * 100) + '%' }))),
+        h('ul', { class: 'legend' }, Object.keys(KIND).map((k) => h('li', { class: 'kind k-' + k }, Icon(KIND[k].icon, 14), KIND[k].label)))),
+      pages.map((p, pi) => {
+        const done = !!S.done[p.id];
+        const det = h('details', { class: 'gpage' + (done ? ' is-done' : '') + (p.verified ? '' : ' unverified'), open: p === firstOpen ? true : null },
+          h('summary', {},
+            h('span', { class: 'gnum' }, done ? Icon('check', 16) : Bn.toBn(pi + 1)),
+            h('span', { class: 'gtitle' }, p.title.replace(/^[০-৯]+\.\s*/, '')),
+            !p.verified ? h('span', { class: 'gbadge' }, 'যাচাই হয়নি') : null,
+            Icon('chevron', 20, 'gchev')),
+          h('div', { class: 'gbody' },
+            p.intro ? h('p', { class: 'help' }, p.intro) : null,
+            !p.verified ? callout('warn', 'এই পেজ আমরা এখনো নিজে দেখিনি; ঘরের নাম কিছুটা আলাদা হতে পারে।') : null,
+            h('ol', { class: 'rows' }, p.rows.map((r) => {
+              const K = KIND[r.kind] || KIND.check;
+              return h('li', { class: 'r r-' + r.kind },
+                h('div', { class: 'lab' },
+                  h('span', { class: 'kind k-' + r.kind, title: K.label }, Icon(K.icon, 14), h('span', { class: 'kind-t' }, K.label)),
+                  h('code', {}, r.label), r.bn ? h('small', {}, r.bn) : null),
+                h('div', { class: 'val' },
+                  h('span', { class: r.sub ? 'typed' : 'plain' }, r.value, r.sub ? h('small', {}, r.sub) : null),
+                  r.copy ? copyBtn(r.copy) : null));
+            })),
+            p.warn ? callout('warn', p.warn) : null,
+            p.after ? h('p', { class: 'after' }, Icon('right', 16), p.after) : null,
+            h('button', {
+              type: 'button', class: 'btn ' + (done ? 'ghost' : 'primary') + ' done-btn', onclick: () => {
+                S.done[p.id] = !done; save(); render();
+                if (!done) {
+                  // নতুন করে আঁকার পর পরের পেজের শুরুতে নিয়ে যাই
+                  requestAnimationFrame(() => {
+                    const nextEl = document.querySelectorAll('.gpage')[pi + 1];
+                    if (nextEl) nextEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  });
+                }
+              }
+            }, Icon(done ? 'refresh' : 'check', 18), h('span', {}, done ? 'আবার খুলুন' : 'এই পেজ পূরণ করেছি'))));
+        return det;
+      }),
+      h('div', { class: 'card help-card' },
+        h('p', {}, Icon('phone', 18), 'সাহায্য লাগলে NBR কল সেন্টার: ', h('a', { href: 'tel:' + R.helpline }, Bn.toBn(R.helpline))),
         h('p', { class: 'small' }, 'আপনার পাসওয়ার্ড, OTP বা NID কাউকে দেবেন না, আমাদেরও না।')));
   }
 
-  function render() {
+  function render(animate) {
     const steps = visibleSteps();
-    let step = steps.find((s) => s.id === S.step) || steps[0];
+    const step = steps.find((s) => s.id === S.step) || steps[0];
+    if (step.id !== 'welcome') S.lastStep = step.id;
     app.innerHTML = '';
-    app.append(header(step));
-    const main = h('main', {});
-    if (step.custom === 'welcome') main.append(renderWelcome());
-    else if (step.custom === 'review') main.append(renderReview());
-    else if (step.custom === 'result') main.append(renderResult());
-    else if (step.custom === 'guide') main.append(renderGuide());
-    else {
-      const card = h('section', { class: 'card' },
-        h('div', { class: 'title-row' }, h('h2', {}, step.title), speakBtn(step.speak || step.title + '। ' + (step.help || '').replace(/\*\*/g, ''))),
-        step.help ? h('p', { class: 'help' }, rich(step.help)) : null,
-        step.fields.map((f) => renderField(f, S, render)));
-      main.append(card);
+    document.body.classList.toggle('is-welcome', step.id === 'welcome');
+    if (step.id === 'welcome') {
+      app.append(renderWelcome());
+      return;
     }
-    if (step.id !== 'welcome') main.append(nav(step));
-    app.append(main);
+    let body;
+    if (step.custom === 'review') body = renderReview();
+    else if (step.custom === 'result') body = renderResult();
+    else if (step.custom === 'guide') body = renderGuide();
+    else {
+      const g = GROUPS.find((x) => x.id === step.group) || GROUPS[0];
+      body = h('section', { class: 'card' },
+        stepHead(g.icon, step.title, step.speak || step.title + '। ' + (step.help || '').replace(/\*\*/g, ''), step.help),
+        h('div', { class: 'fields' }, step.fields.map((f) => renderField(f, S, () => render(false)))));
+    }
+    const main = h('main', { class: 'main' + (animate ? ' enter' : ''), id: 'main' }, body);
+    app.append(h('div', { class: 'shell' },
+      rail(step),
+      h('div', { class: 'col' }, topbar(step), main, actionbar(step))));
+    updateLive();
   }
 
   render();
