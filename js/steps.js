@@ -134,8 +134,14 @@
           { key: 'commercial', type: 'yesno', label: 'এটা কি দোকান/অফিস (বাণিজ্যিক)?', options: yes },
           { key: 'months', type: 'int', unit: 'মাস', label: 'কত মাস ভাড়া পেয়েছেন?', def: 12, min: 1, max: 12 },
           { key: 'rentM', type: 'monthly', label: 'ভাড়া', monthsKey: 'months' },
+          { key: 'advanceRent', type: 'money', label: 'অগ্রিম ভাড়া নিয়েছেন (এই বছরে, থাকলে)' },
+          {
+            key: 'sharePct', type: 'int', unit: '%', def: 100, min: 1, max: 100,
+            label: 'বাড়িতে আপনার মালিকানার অংশ কত?', help: 'একা মালিক হলে ১০০। ভাইবোন মিলে মালিক হলে নিজের অংশ (যেমন ৫০)।'
+          },
           { key: 'loanInterest', type: 'money', label: 'এই বাড়ির ঋণের সুদ দিয়েছেন' },
-          { key: 'municipalTax', type: 'money', label: 'পৌর কর / ভূমি কর' },
+          { key: 'municipalTax', type: 'money', label: 'পৌর কর / হোল্ডিং ট্যাক্স' },
+          { key: 'landRevenue', type: 'money', label: 'ভূমি রাজস্ব (খাজনা)' },
           { key: 'insurance', type: 'money', label: 'বীমা প্রিমিয়াম' },
           { key: 'tds', type: 'money', label: 'ভাড়াটিয়া কর কেটে রেখে থাকলে মোট কত?' }
         ]
@@ -145,18 +151,36 @@
       id: 'agri', group: 'আয়', title: 'কৃষি আয়', when: function (s) { return has(s, 'agri'); },
       help: 'কৃষি আয়ের নিয়ম জটিল ও শর্তসাপেক্ষ। এখানে মোটামুটি হিসাব দেখাচ্ছি, চূড়ান্ত হিসাব পোর্টাল করবে।',
       fields: [
+        { key: 'agriculture.nature', type: 'text', label: 'কী ধরনের কৃষি? (যেমন ধান, মাছ চাষ, ফলের বাগান)' },
         { key: 'agriculture.income', type: 'money', label: 'বছরে ফসল/মাছ/ফল বিক্রি করে মোট কত পেয়েছেন?' },
         { key: 'agriculture.cost', type: 'money', label: 'চাষের খরচ মোট কত (বীজ, সার, মজুরি)?' }
       ]
     },
     {
       id: 'business', group: 'আয়', title: 'ব্যবসা বা পেশার আয়', when: function (s) { return has(s, 'business'); },
-      help: 'ব্যবসার হিসাব জটিল হলে একজন আয়কর আইনজীবীর সাহায্য নিন। এখানে শুধু বছরের নিট লাভ লিখুন।',
+      help: 'রিটার্ন ফর্মের "তফসিল ৪" অনুযায়ী প্রশ্ন। হিসাবের খাতা দেখে লিখুন। জটিল হলে একজন আয়কর আইনজীবীর সাহায্য নিন।',
       fields: [
         { key: 'business.name', type: 'text', label: 'ব্যবসা/পেশার নাম' },
-        { key: 'business.turnover', type: 'money', label: 'বছরে মোট বিক্রি / মোট আয় (টার্নওভার)' },
-        { key: 'business.netProfit', type: 'money', label: 'সব খরচ বাদ দিয়ে বছরে নিট লাভ' },
-        { key: 'business.capital', type: 'money', period: 'balance', label: 'ব্যবসায় আপনার পুঁজি' }
+        { key: 'business.nature', type: 'text', label: 'কী ধরনের ব্যবসা/পেশা? (যেমন মুদি দোকান, ডাক্তারি, ফ্রিল্যান্সিং)' },
+        { key: 'business.address', type: 'text', label: 'ব্যবসার ঠিকানা' },
+        {
+          key: 'business.withTds', type: 'yesno', options: yes,
+          label: 'এই আয় থেকে কি কেউ কর কেটে রেখেছে? (যেমন আইনজীবী/পরামর্শকের ফি থেকে)'
+        },
+        { key: 'business.tds', type: 'money', label: 'মোট কত কর কেটেছে?', when: function (s) { return !!(s.business && s.business.withTds); } },
+        { type: 'info', text: '**আয়-খরচ** (পুরো বছরের মোট)' },
+        { key: 'business.turnover', type: 'money', label: 'মোট বিক্রি / মোট আয় (টার্নওভার)' },
+        { key: 'business.grossProfit', type: 'money', label: 'মোট লাভ (বিক্রি − মাল কেনার দাম)', help: 'সেবা/পেশা হলে মোট আয়ই লিখুন।' },
+        { key: 'business.expenses', type: 'money', label: 'দোকান ভাড়া, বেতন, বিদ্যুৎ, পরিবহন ইত্যাদি সব খরচ' },
+        { key: 'business.badDebt', type: 'money', label: 'আদায় হবে না এমন বাকি (থাকলে)' },
+        { type: 'info', text: '**ব্যবসার হিসাব** (৩০ জুন ২০২৬ তারিখে)' },
+        { key: 'business.cashBank', type: 'money', period: 'balance', label: 'ব্যবসার নগদ ও ব্যাংক' },
+        { key: 'business.inventory', type: 'money', period: 'balance', label: 'মজুদ মাল (স্টক)' },
+        { key: 'business.fixedAssets', type: 'money', period: 'balance', label: 'আসবাব, যন্ত্রপাতি, গাড়ি (ব্যবসার)' },
+        { key: 'business.otherAssets', type: 'money', period: 'balance', label: 'পাওনা ও অন্যান্য সম্পদ' },
+        { key: 'business.openingCapital', type: 'money', period: 'prev', label: 'বছরের শুরুতে মূলধন (১ জুলাই ২০২৫)' },
+        { key: 'business.drawings', type: 'money', label: 'বছরে সংসারের জন্য ব্যবসা থেকে তুলেছেন' },
+        { key: 'business.liabilities', type: 'money', period: 'balance', label: 'ব্যবসার দেনা (সরবরাহকারী, ঋণ)' }
       ]
     },
     {
@@ -181,7 +205,13 @@
           {
             key: 'tds', type: 'flex', linkTo: 'gross', when: function (it) { return !!it.kind; },
             label: 'উৎসে কর কাটা হয়েছে কত?', help: 'সনদে "উৎসে আয়কর কর্তনের পরিমাণ"।'
-          }
+          },
+          // পোর্টালে লাগে: সঞ্চয়পত্রের নম্বর/তারিখ, ব্যাংকের নাম ও হিসাব নম্বর
+          { key: 'regNo', type: 'text', label: 'সঞ্চয়পত্রের রেজিস্ট্রেশন নম্বর', help: 'অনলাইনে কেনা হলে পোর্টালের "Import From NSD" দিয়ে নিজে থেকে আসে।', when: function (it) { return it.kind === 'sanchaypatra'; } },
+          { key: 'issueDate', type: 'date', label: 'ইস্যুর তারিখ', when: function (it) { return it.kind === 'sanchaypatra'; } },
+          { key: 'bankName', type: 'text', label: 'ব্যাংক/প্রতিষ্ঠানের নাম', when: function (it) { return it.kind === 'bank' || it.kind === 'fdr'; } },
+          { key: 'account', type: 'text', label: 'হিসাব নম্বর', when: function (it) { return it.kind === 'bank' || it.kind === 'fdr'; } },
+          { key: 'company', type: 'text', label: 'কোম্পানির নাম', when: function (it) { return it.kind === 'dividend'; } }
         ]
       }]
     },

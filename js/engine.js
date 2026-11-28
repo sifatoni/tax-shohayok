@@ -94,11 +94,14 @@
   }
 
   function rent(props, R) {
+    // রিটার্ন ফর্মের তফসিল ২: ভাড়া + অগ্রিম ভাড়া − মেরামত (২৫/৩০%) − কর, খাজনা, সুদ, বীমা; তারপর নিজের মালিকানার অংশ
     var items = (props || []).map(function (p) {
-      var gross = n(p.annualRent);
+      var gross = n(p.annualRent) + n(p.advanceRent);
       var std = gross * (p.commercial ? R.rent.standardDeductionCommercial : R.rent.standardDeductionResidential);
-      var other = n(p.loanInterest) + n(p.municipalTax) + n(p.insurance);
-      return { gross: gross, standard: round(std), other: other, net: Math.max(0, round(gross - std - other)), tds: n(p.tds) };
+      var other = n(p.loanInterest) + n(p.municipalTax) + n(p.landRevenue) + n(p.insurance);
+      var full = Math.max(0, round(gross - std - other));
+      var share = p.sharePct == null || p.sharePct === '' ? 100 : Math.min(100, Math.max(0, n(p.sharePct)));
+      return { gross: gross, standard: round(std), other: other, fullNet: full, share: share, net: round(full * share / 100), tds: n(p.tds) };
     });
     return {
       items: items,
@@ -106,6 +109,20 @@
       net: sum(items, function (i) { return i.net; }),
       tds: sum(items, function (i) { return i.tds; })
     };
+  }
+
+  // রিটার্ন ফর্মের তফসিল ৪: নিট লাভ = মোট লাভ − খরচ − অনাদায়ী বাকি।
+  // পুরোনো উত্তরে শুধু netProfit থাকতে পারে, তখন সেটাই।
+  function businessNet(b) {
+    b = b || {};
+    var hasParts = b.grossProfit != null && b.grossProfit !== '';
+    if (!hasParts) return n(b.netProfit);
+    return n(b.grossProfit) - n(b.expenses) - n(b.badDebt);
+  }
+  function businessClosingCapital(b) {
+    b = b || {};
+    if (b.openingCapital == null || b.openingCapital === '') return n(b.capital);
+    return n(b.openingCapital) + businessNet(b) - n(b.drawings);
   }
 
   function capitalGains(items, R) {
@@ -223,7 +240,7 @@
     var emp = employment(data.jobs, R);
     var rnt = rent(data.rentals, R);
     var agriNet = Math.max(0, n(data.agriculture && data.agriculture.income) - n(data.agriculture && data.agriculture.cost));
-    var business = n(data.business && data.business.netProfit);
+    var business = businessNet(data.business);
     var financialGross = sum(data.financial, function (f) { return f.gross; });
     var financialTds = sum(data.financial, function (f) { return f.tds; });
     var otherIncome = sum(data.otherIncome, function (o) { return o.amount; });
@@ -256,7 +273,8 @@
     var payable = Math.max(0, totalTax + timing.amount);
 
     var advanceTax = n(data.payments && data.payments.advanceTax);
-    var paid = emp.tds + rnt.tds + financialTds + otherTds + cg.paidAtSource + advanceTax;
+    var businessTds = n(data.business && data.business.withTds ? data.business.tds : 0);
+    var paid = emp.tds + rnt.tds + financialTds + otherTds + businessTds + cg.paidAtSource + advanceTax;
     var net = payable - paid;
 
     // সম্পদ-দায়-খরচ মেলানো (পোর্টালের Assets & Liabilities পেজের Summary এর মতো)
@@ -332,6 +350,8 @@
     jobTotal: jobTotal,
     ageAt: ageAt,
     expenseTotals: expenseTotals,
+    businessNet: businessNet,
+    businessClosingCapital: businessClosingCapital,
     assetsTotal: assetsTotal,
     liabilitiesTotal: liabilitiesTotal
   };

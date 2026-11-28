@@ -112,7 +112,9 @@
       otherIncome: on('other') ? s.otherIncome || [] : [],
       receipts: on('gift') ? s.receipts || [] : [],
       investments: s.investments || {},
-      assets: Object.assign({ bankAccounts: [], cars: [], gold: [], nonAgriProperty: [], agriProperty: [] }, s.assets),
+      // ব্যবসা থাকলে বছরের শেষের মূলধন (শুরুর মূলধন + নিট লাভ − উত্তোলন) সম্পদে "Business Capital" হিসেবে যায়
+      assets: Object.assign({ bankAccounts: [], cars: [], gold: [], nonAgriProperty: [], agriProperty: [] }, s.assets,
+        { businessCapital: on('business') ? E.businessClosingCapital(s.business) : 0 }),
       liabilities: Object.assign({ personalLoans: [] }, s.liabilities),
       outflows: s.outflows || {},
       payments: s.payments || {},
@@ -704,12 +706,14 @@
           h('summary', {},
             h('span', { class: 'gnum' }, done ? Icon('check', 16) : Bn.toBn(pi + 1)),
             h('span', { class: 'gtitle' }, p.title.replace(/^[০-৯]+\.\s*/, '')),
-            !p.verified ? h('span', { class: 'gbadge' }, 'যাচাই হয়নি') : null,
+            !p.verified ? h('span', { class: 'gbadge' }, 'যাচাই হয়নি')
+              : p.verified === 'doc' ? h('span', { class: 'gbadge doc' }, 'সরকারি নথি থেকে') : null,
             Icon('chevron', 20, 'gchev')),
           h('div', { class: 'gbody' },
             p.period ? h('div', { class: 'period-note ' + PERIOD[p.period.kind].cls }, Icon(PERIOD[p.period.kind].icon, 18), p.period.text) : null,
             p.intro ? h('p', { class: 'help' }, p.intro) : null,
             !p.verified ? callout('warn', 'এই পেজ আমরা এখনো নিজে দেখিনি; ঘরের নাম কিছুটা আলাদা হতে পারে।') : null,
+            p.verified === 'doc' ? callout('info', 'ঘরের নাম NBR-এর সরকারি রিটার্ন ফর্ম (IT-11GA) ও ই-রিটার্ন FAQ থেকে নেওয়া। পোর্টালে সাজানো একটু আলাদা হতে পারে; ঘরের নাম মিলিয়ে বসান।') : null,
             h('ol', { class: 'rows' }, p.rows.map((r) => {
               const K = KIND[r.kind] || KIND.check;
               return h('li', { class: 'r r-' + r.kind },

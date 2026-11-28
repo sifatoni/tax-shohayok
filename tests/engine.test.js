@@ -144,5 +144,23 @@ test('timing: July filing gets 5% incentive, February filing pays extra', functi
   assert.ok(feb.timing.amount >= 3000);
 });
 
+test('rent: advance rent, land revenue and 50% ownership share (Schedule 2)', function () {
+  var r = E.compute({ profile: {}, rentals: [{ annualRent: 300000, advanceRent: 20000, landRevenue: 2000, municipalTax: 8000, sharePct: 50 }] }, R);
+  // 3,20,000 − 25% (80,000) − 10,000 = 2,30,000 → অর্ধেক 1,15,000
+  assert.strictEqual(r.rent.items[0].fullNet, 230000);
+  assert.strictEqual(r.rent.net, 115000);
+});
+test('business: net profit from Schedule 4 parts, TDS counted as paid', function () {
+  var b = { grossProfit: 900000, expenses: 300000, badDebt: 20000, openingCapital: 500000, drawings: 400000, withTds: true, tds: 30000 };
+  var r = E.compute({ profile: {}, business: b }, R);
+  assert.strictEqual(r.business, 580000);
+  assert.strictEqual(E.businessClosingCapital(b), 680000);
+  assert.strictEqual(r.paid, 30000);
+});
+test('business: older answers with only net profit still work', function () {
+  var r = E.compute({ profile: {}, business: { netProfit: 250000 } }, R);
+  assert.strictEqual(r.business, 250000);
+});
+
 console.log(failures ? '\n' + failures + ' test(s) failed' : '\nAll tests passed');
 process.exit(failures ? 1 : 0);

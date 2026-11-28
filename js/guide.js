@@ -134,49 +134,103 @@
       });
     }
 
-    // ৩খ. অন্য আয় (পেজগুলো এখনো যাচাই হয়নি)
+    // ৩খ. অন্য আয়। ঘরের নাম NBR-এর রিটার্ন ফর্ম IT-11GA (২০২৩) এর তফসিল ২–৪, e-Return User Manual (২০২৫)
+    // আর FAQ e-Return (২০২৬) থেকে। পোর্টালে নিজে দেখা হয়নি, তাই verified: 'doc'।
+    var textRow = function (label, bn, v) { return v ? row(label, bn, 'type', v, v) : row(label, bn, 'leave', 'খালি রাখুন'); };
     if (src.rent) {
       pages.push({
-        id: 'rent', title: 'Income from Rent', verified: false,
-        intro: 'Income Details পেজে ওপরের "Income from Rent" ট্যাব। প্রথমে "Property Type" বাছুন; আরেকটি বাড়ি থাকলে "Add Another Property"; শেষে "Rent Summary" মিলিয়ে নিন। ভেতরের ঘরের নাম এখনো আমরা দেখিনি।',
+        id: 'rent', title: 'Income from Rent', verified: 'doc',
+        intro: 'Income Details পেজে ওপরের "Income from Rent" ট্যাব। প্রথমে "Property Type" বাছুন; আরেকটি বাড়ি থাকলে "Add Another Property"; শেষে "Rent Summary" মিলিয়ে নিন।',
         rows: (data.rentals || []).reduce(function (acc, r, i) {
+          var it = res.rent.items[i] || {};
           return acc.concat([
-            row('Property ' + (i + 1), r.address || '', 'check', r.commercial ? 'বাণিজ্যিক' : 'আবাসিক'),
-            moneyRow('Annual rent / Gross rent', 'বছরের মোট ভাড়া', r.annualRent),
-            moneyRow('Interest on loan', 'ঋণের সুদ', r.loanInterest),
-            moneyRow('Municipal / land tax', 'পৌর/ভূমি কর', r.municipalTax),
-            moneyRow('Insurance premium', 'বীমা', r.insurance),
-            moneyRow('Tax deducted at source', 'কেটে রাখা কর', r.tds)
+            row('Property ' + (i + 1) + ' → Property Type', (r.address || 'বাড়ি/দোকান') + ' · অপশনের নাম পোর্টালে একটু আলাদা হতে পারে', 'select', r.commercial ? 'Commercial (বাণিজ্যিক)' : 'Residential (আবাসিক)'),
+            moneyRow('Rent Received or Annual Value (whichever is higher)', 'বছরের মোট ভাড়া', r.annualRent),
+            moneyRow('Advance Rent Received', 'অগ্রিম ভাড়া', r.advanceRent),
+            moneyRow('Repair, Collection etc.', 'মেরামত ইত্যাদি (' + (r.commercial ? '৩০' : '২৫') + '%, পোর্টাল নিজে বসাতে পারে)', it.standard),
+            moneyRow('Municipal or Local Tax', 'পৌর কর', r.municipalTax),
+            moneyRow('Land Revenue', 'ভূমি রাজস্ব', r.landRevenue),
+            moneyRow('Interest Paid on Loan / Mortgage / Capital Charge', 'ঋণের সুদ', r.loanInterest),
+            moneyRow('Insurance Premium Paid', 'বীমা', r.insurance),
+            row('Net Income', 'নিট আয় (মিলিয়ে দেখুন)', 'check', Bn.tk(it.fullNet || 0)),
+            row("Taxpayer's Share, if applicable", 'আপনার অংশ', it.share < 100 ? 'type' : 'check', Bn.toBn(it.share == null ? 100 : it.share) + '%', it.share < 100 ? String(it.share) : null)
           ]);
         }, []),
-        after: 'মেরামত ইত্যাদির জন্য ২৫% (বাণিজ্যিক হলে ৩০%) পোর্টাল নিজে বাদ দেবে। আমাদের হিসাবে নিট ভাড়া আয় ' + Bn.tk(res.rent.net) + '।'
+        after: 'আমাদের হিসাবে আপনার নিট ভাড়া আয় ' + Bn.tk(res.rent.net) + '। ভাড়াটিয়া কর কেটে থাকলে পরে "আগে কাটা কর দাবি" ধাপে দেখাবে।'
       });
     }
     if (src.agri) {
+      var ag = data.agriculture;
       pages.push({
-        id: 'agri', title: 'Income from Agriculture', verified: false,
-        rows: [moneyRow('Sale of crops / Gross income', 'বিক্রি থেকে মোট আয়', data.agriculture.income), moneyRow('Cost of production', 'চাষের খরচ', data.agriculture.cost)]
+        id: 'agri', title: 'Income from Agriculture', verified: 'doc',
+        rows: [
+          textRow('Nature of Agriculture', 'কৃষির ধরন', ag.nature),
+          moneyRow('Sales / Turnover / Receipt', 'বিক্রি থেকে মোট আয়', ag.income),
+          moneyRow('Gross Profit', 'মোট লাভ (সাধারণত বিক্রির সমান)', ag.income),
+          moneyRow('General Expenses, Selling Expenses, Land Revenue, Rates, Loan Interest, Insurance Premium and Other Expenses', 'চাষের সব খরচ', ag.cost),
+          row('Net Profit', 'নিট লাভ (মিলিয়ে দেখুন)', 'check', Bn.tk(res.agricultureNet))
+        ]
       });
     }
     if (src.business) {
+      var b = data.business;
       pages.push({
-        id: 'business', title: 'Income from Business or Profession', verified: false,
-        intro: 'ব্যবসার হিসাব জটিল হলে একজন আয়কর আইনজীবীর সাহায্য নিন।',
+        id: 'business', title: 'Income from Business or Profession', verified: 'doc',
+        intro: b.withTds
+          ? 'আয় থেকে কর কাটা হয়েছে, তাই "Business/professional Income with TDS >> Profession/ Consultancy/ Other Services" অংশে দেখান।'
+          : 'কর কাটা হয়নি এমন নিয়মিত ব্যবসার আয় "Regular Business Income" অংশে দেখান।',
         rows: [
-          row('Name of business', 'ব্যবসার নাম', 'type', data.business.name || '', data.business.name || null),
-          moneyRow('Turnover / Gross receipts', 'মোট বিক্রি', data.business.turnover),
-          moneyRow('Net profit', 'নিট লাভ', data.business.netProfit)
-        ]
+          row('Section', 'কোন অংশে', 'select', b.withTds ? 'Business/professional Income with TDS >> Profession/ Consultancy/ Other Services' : 'Regular Business Income'),
+          textRow('Name of Business', 'ব্যবসার নাম', b.name),
+          textRow('Nature of Business', 'ব্যবসার ধরন', b.nature),
+          textRow('Address of Business', 'ঠিকানা', b.address),
+          moneyRow('Sales / Turnover / Receipt', 'মোট বিক্রি/আয়', b.turnover),
+          moneyRow('Gross Profit', 'মোট লাভ', b.grossProfit),
+          moneyRow('General, Administrative, Selling and Other Expenses', 'সব খরচ', b.expenses),
+          moneyRow('Bad Debt Expense', 'আদায় হবে না এমন বাকি', b.badDebt),
+          row('Net Profit', 'নিট লাভ (মিলিয়ে দেখুন)', 'check', Bn.tk(res.business)),
+          moneyRow('Cash and Bank Balance', 'ব্যবসার নগদ ও ব্যাংক', b.cashBank),
+          moneyRow('Inventory', 'মজুদ', b.inventory),
+          moneyRow('Fixed Assets', 'স্থায়ী সম্পদ', b.fixedAssets),
+          moneyRow('Other Assets', 'অন্যান্য সম্পদ', b.otherAssets),
+          moneyRow('Opening Capital', 'শুরুর মূলধন', b.openingCapital),
+          moneyRow('Drawing during the Income Year', 'সংসারের জন্য তোলা', b.drawings),
+          row('Closing Capital', 'শেষের মূলধন (মিলিয়ে দেখুন)', 'check', Bn.tk(data.assets.businessCapital)),
+          moneyRow('Liabilities', 'ব্যবসার দেনা', b.liabilities)
+        ],
+        after: 'নগদ + মজুদ + স্থায়ী + অন্যান্য সম্পদ = শেষের মূলধন + দেনা হওয়া উচিত। না মিললে খাতা আবার দেখুন।'
       });
     }
     if (src.financial) {
       pages.push({
-        id: 'financial', title: 'Income from Financial Assets', verified: false,
-        intro: 'সনদ দেখে মুনাফা (কর কাটার আগে) আর কাটা কর আলাদা ঘরে লিখুন।',
+        id: 'financial', title: 'Income from Financial Assets', verified: 'doc',
+        intro: 'অনলাইনে কেনা সঞ্চয়পত্র হলে "Import From NSD" চাপলে তথ্য নিজে থেকে আসে, মিলিয়ে নিন। পুরোনো সঞ্চয়পত্র হলে নিজে লিখুন। মুনাফা কর কাটার আগের অঙ্ক লিখুন।',
         rows: (data.financial || []).reduce(function (acc, f) {
-          var name = { sanchaypatra: 'Savings Certificate (সঞ্চয়পত্র)', bank: 'Bank Interest', fdr: 'FDR / Term Deposit', dividend: 'Dividend', other: 'Other' }[f.kind] || 'Other';
-          return acc.concat([moneyRow(name + ' — Gross profit', 'মোট মুনাফা', f.gross), moneyRow(name + ' — Tax deducted', 'কাটা কর', f.tds)]);
-        }, [])
+          if (f.kind === 'sanchaypatra') {
+            return acc.concat([
+              row('Financial asset → Sanchaypatra', 'সঞ্চয়পত্র', 'select', 'Sanchaypatra'),
+              textRow('Registration No.', 'রেজিস্ট্রেশন নম্বর', f.regNo),
+              textRow('Issue Date', 'ইস্যুর তারিখ', f.issueDate),
+              moneyRow('Profit / Interest', 'বছরের মোট মুনাফা', f.gross),
+              moneyRow('Source Tax / TDS', 'কাটা কর', f.tds)
+            ]);
+          }
+          if (f.kind === 'bank' || f.kind === 'fdr') {
+            return acc.concat([
+              row('Financial asset → Bank/FI Interest/Profit', f.kind === 'fdr' ? 'এফডিআর' : 'সঞ্চয়ী হিসাব', 'select', 'Bank/FI Interest/Profit'),
+              textRow('Name of Bank/FI', 'ব্যাংকের নাম', f.bankName),
+              textRow('Account No.', 'হিসাব নম্বর', f.account),
+              moneyRow('Interest / Profit', 'বছরের মোট সুদ', f.gross),
+              moneyRow('Source Tax / TDS', 'কাটা কর', f.tds)
+            ]);
+          }
+          return acc.concat([
+            row('Financial asset → ' + (f.kind === 'dividend' ? 'Dividend' : 'Other'), f.company || '', 'select', f.kind === 'dividend' ? 'Dividend' : 'Other'),
+            moneyRow('Amount', 'বছরের মোট আয়', f.gross),
+            moneyRow('Source Tax / TDS', 'কাটা কর', f.tds)
+          ]);
+        }, []),
+        after: 'কাটা করের অঙ্ক পরে "আগে কাটা কর দাবি" ধাপে Ledger-এর "Sync from Income" দিয়ে নিতে হবে।'
       });
     }
     if (src.capital) {
@@ -192,8 +246,15 @@
     }
     if (src.other) {
       pages.push({
-        id: 'other', title: 'Income from Other Sources', verified: false,
-        rows: (data.otherIncome || []).map(function (o) { var m = money(o.amount); return row(o.label || 'Other', 'অন্যান্য আয়', 'type', m.value, m.copy); })
+        id: 'other', title: 'Income from Other Sources', verified: 'doc',
+        rows: (data.otherIncome || []).reduce(function (acc, o) {
+          var m = money(o.amount);
+          return acc.concat([
+            row('Income type', o.label || 'অন্যান্য আয়', 'select', Number(o.tds) > 0 ? 'Other source (with TDS)' : 'Any other income'),
+            row('Amount', o.label || 'অন্যান্য আয়', 'type', m.value, m.copy),
+            moneyRow('Source Tax / TDS', 'কাটা কর', o.tds)
+          ]);
+        }, [])
       });
     }
     if (res.rebate.amount > 0) {
@@ -251,7 +312,7 @@
     if (submitIt10b) {
       var a = data.assets, l = data.liabilities;
       var arows = [row('Import and Autofill', 'গত বছরের তথ্য আনা', 'leave', 'চাপবেন না (নিজে লিখুন)')];
-      if (data.business && data.business.capital) arows.push(moneyRow('Business Capital', 'ব্যবসার পুঁজি', data.business.capital));
+      if (a.businessCapital) arows.push(moneyRow('Business Capital', 'ব্যবসার শেষের মূলধন', a.businessCapital));
       (a.nonAgriProperty || []).forEach(function (x) { var m = money(x.value); arows.push(row('Non-Agricultural Property', x.desc || 'বাড়ি/ফ্ল্যাট', 'type', m.value, m.copy)); });
       (a.agriProperty || []).forEach(function (x) { var m = money(x.value); arows.push(row('Agricultural Property', x.desc || 'কৃষিজমি', 'type', m.value, m.copy)); });
       // উপ-ঘরের নাম NBR eReturn User Manual (2025) এর স্ক্রিনশট থেকে
@@ -320,8 +381,8 @@
       ledger.push(row('Claim Source Tax → ' + menu,
         f.kind === 'sanchaypatra' ? 'Registration Number দিয়ে "Sync From Income" বা "Search" চাপুন, তারপর TDS Claim মিলিয়ে নিন' : 'কাটা কর · TDS Claim ঘরে লিখে Save', 'type', m.value, m.copy));
     });
-    var otherTds = sum(data.rentals, 'tds') + sum(data.otherIncome, 'tds');
-    if (otherTds) { var om2 = money(otherTds); ledger.push(row('Claim Source Tax → Others', 'ভাড়া/অন্যান্য আয় থেকে কাটা কর', 'type', om2.value, om2.copy)); }
+    var otherTds = sum(data.rentals, 'tds') + sum(data.otherIncome, 'tds') + (data.business && data.business.withTds ? Number(data.business.tds) || 0 : 0);
+    if (otherTds) { var om2 = money(otherTds); ledger.push(row('Claim Source Tax → Others', 'ভাড়া/ব্যবসা/অন্যান্য আয় থেকে কাটা কর', 'type', om2.value, om2.copy)); }
     if (res.advanceTax) { var am = money(res.advanceTax); ledger.push(row('Claim AIT', 'অগ্রিম কর (চালানের তথ্য লাগবে)', 'type', am.value, am.copy)); }
     if (ledger.length) {
       ledger.push(row('Tax Payment Status', 'সব দাবির সারাংশ', 'check', Bn.tk(res.paid)));

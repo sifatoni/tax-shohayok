@@ -435,6 +435,7 @@ input::placeholder { color: var(--line-strong); }
 .gnum { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--brand-50); color: var(--brand-700); font-weight: 700; flex: none; }
 .gtitle { flex: 1; font-weight: 700; font-size: 18px; }
 .gbadge { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 99px; background: var(--warn-bg); color: var(--warn-ink); white-space: nowrap; }
+.gbadge.doc { background: var(--info-bg); color: var(--info-ink); }
 .gchev { color: var(--muted); transition: transform .2s; }
 .gpage[open] .gchev { transform: rotate(180deg); }
 .gpage.is-done .gnum { background: var(--brand-600); color: #fff; }
