@@ -455,7 +455,10 @@
             h('li', {}, Icon('clock', 18), '১৫–২০ মিনিট'),
             h('li', {}, Icon('lock', 18), 'তথ্য শুধু আপনার ফোনে'),
             h('li', {}, Icon('shield', 18), 'পাসওয়ার্ড/OTP লাগে না'))),
-        h('div', { class: 'hero-art', 'aria-hidden': 'true' }, heroArt())),
+        h('div', { class: 'hero-art', 'aria-hidden': 'true' }, heroArt(),
+          h('span', { class: 'bubble q1' }, Icon('calc', 24)),
+          h('span', { class: 'bubble q2' }, Icon('sparkles', 24)),
+          h('span', { class: 'bubble q3' }, Icon('shield', 24)))),
       h('section', { class: 'how' },
         h('h2', {}, 'কীভাবে কাজ করে'),
         h('ol', { class: 'how-steps' },
@@ -609,8 +612,11 @@
     ].filter(Boolean);
 
     const due = res.netPayable > 0, refund = res.refundable > 0;
-    const big = due ? Bn.tk(res.netPayable) : refund ? Bn.tk(res.refundable) : '০ টাকা';
+    const bigValue = due ? res.netPayable : refund ? res.refundable : 0;
+    const big = Bn.tk(bigValue);
     const caption = due ? 'আরও কর দিতে হবে' : refund ? 'বেশি দিয়েছেন — ফেরত পাওয়ার যোগ্য' : 'আপনাকে কোনো কর দিতে হবে না';
+    // পাতা আঁকা হলে অঙ্কটা ০ থেকে গুনে ওঠে; কর ০ বা ফেরত হলে ছোট্ট উৎসব-ঝুরি
+    setTimeout(() => celebrate(bigValue, !due), 60);
     return h('section', { class: 'card' },
       stepHead('calc', 'আপনার কর', caption + '। ' + 'মোট আয় ' + Bn.tk(res.totalIncomeShown) + '।'),
       h('div', { class: 'result-hero ' + (due ? 'due' : 'zero') },
@@ -624,6 +630,38 @@
       !res.aboveThreshold && res.totalIncomeShown > 0 ? callout('info', 'আপনার আয় করমুক্ত সীমার নিচে, তাই কর ০। তবুও রিটার্ন জমা দেওয়া উচিত: TIN থাকলে বা মোট আয় সীমার বেশি হলে রিটার্ন বাধ্যতামূলক।') : null,
       unverified.length ? callout('warn', h('strong', {}, 'যাচাই প্রয়োজন: '), unverified.join(', ') + '। এসব নিয়মে সূত্রগুলোর মধ্যে মতভেদ আছে। পোর্টালের হিসাবই চূড়ান্ত।') : null,
       Math.abs(res.difference) > 1 ? callout('bad', 'সম্পদ-খরচের হিসাব এখনো মেলেনি (পার্থক্য ' + Bn.tk(res.difference) + ')। ', h('button', { type: 'button', class: 'link', onclick: () => go('review') }, 'ঠিক করুন')) : null);
+  }
+
+  const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let celebratedFor = null;
+  function celebrate(value, happy) {
+    const hero = document.querySelector('.result-hero');
+    if (!hero || reduceMotion()) return;
+    const el = hero.querySelector('.result-big');
+    if (value > 0 && el) {
+      const t0 = performance.now(), dur = 900;
+      const tick = (t) => {
+        const p = Math.min(1, (t - t0) / dur);
+        el.textContent = Bn.tk(Math.round(value * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+    // একই ফলাফলে বারবার ঝুরি নয়, শুধু প্রথমবার
+    const key = value + ':' + happy;
+    if (!happy || celebratedFor === key) return;
+    celebratedFor = key;
+    const box = h('div', { class: 'confetti', 'aria-hidden': 'true' });
+    const colors = ['#ffd166', '#ffffff', '#7be0b4', '#f2a33a', '#9cc2ff', '#ff8fa3'];
+    for (let i = 0; i < 34; i++) {
+      const s = h('i', {
+        style: 'left:' + (Math.random() * 100).toFixed(1) + '%;background:' + colors[i % colors.length] +
+          ';animation-delay:' + (Math.random() * 0.5).toFixed(2) + 's;--dx:' + Math.round(Math.random() * 120 - 60) + 'px;--rot:' + Math.round(Math.random() * 720 - 360) + 'deg'
+      });
+      box.append(s);
+    }
+    hero.append(box);
+    setTimeout(() => box.remove(), 2800);
   }
 
   const KIND = {

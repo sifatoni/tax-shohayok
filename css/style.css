@@ -65,6 +65,35 @@ button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-c
 .icon { display: inline-flex; flex: none; line-height: 0; }
 [hidden] { display: none !important; }
 
+/* ───────── চলমান পটভূমি ───────── */
+/* শুধু transform অ্যানিমেট হয় (GPU), তাই কম দামি ফোনেও মসৃণ */
+.bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.blob {
+  position: absolute; width: 62vmax; height: 62vmax; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, var(--blob), transparent 62%);
+  animation: drift 26s ease-in-out infinite alternate; will-change: transform;
+}
+.b1 { --blob: rgba(23,155,110,.30); top: -26vmax; left: -18vmax; }
+.b2 { --blob: rgba(242,163,58,.24); bottom: -30vmax; right: -20vmax; animation-duration: 32s; animation-delay: -9s; }
+.b3 { --blob: rgba(64,140,255,.14); top: 28%; left: 38%; width: 46vmax; height: 46vmax; animation-duration: 38s; animation-delay: -17s; }
+@keyframes drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(7vmax, 5vmax, 0) scale(1.12); }
+  100% { transform: translate3d(-5vmax, 9vmax, 0) scale(.94); }
+}
+.dots {
+  position: absolute; inset: 0;
+  background-image: radial-gradient(rgba(11,125,88,.16) 1px, transparent 1.3px); background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 20%, transparent 75%);
+}
+@media (prefers-color-scheme: dark) {
+  .b1 { --blob: rgba(63,191,143,.20); }
+  .b2 { --blob: rgba(242,163,58,.13); }
+  .b3 { --blob: rgba(90,150,255,.12); }
+  .dots { background-image: radial-gradient(rgba(127,224,187,.10) 1px, transparent 1.3px); }
+}
+
 /* ───────── বোতাম ───────── */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;
@@ -462,6 +491,104 @@ input::placeholder { color: var(--line-strong); }
   .gpage summary { padding: 14px 16px; }
   .gbody { padding: 0 16px 16px; }
   .hero-cta .btn { width: 100%; }
+}
+
+/* ───────── অ্যানিমেশন ও কাচের মতো স্তর ───────── */
+.card { background: color-mix(in srgb, var(--surface) 90%, transparent); }
+.rail { background: color-mix(in srgb, var(--surface) 80%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.hero {
+  background:
+    radial-gradient(900px 400px at 0% 0%, color-mix(in srgb, var(--brand-50) 80%, transparent), transparent 60%),
+    radial-gradient(600px 300px at 100% 100%, color-mix(in srgb, var(--accent-200) 70%, transparent), transparent 70%),
+    color-mix(in srgb, var(--surface) 78%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.how-steps li, .need-list li { background: color-mix(in srgb, var(--surface) 88%, transparent); }
+
+/* "সহজ বাংলায়" লেখায় ধীরে চলা রঙের ঝিলিক */
+.hl {
+  background: linear-gradient(100deg, var(--brand-600) 0%, #1bb07f 28%, var(--accent-500) 50%, #1bb07f 72%, var(--brand-600) 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shine 8s linear infinite;
+}
+@keyframes shine { from { background-position: 0% 0; } to { background-position: -250% 0; } }
+
+/* ভাসমান ছবি ও ছোট আইকন */
+.hero-art { position: relative; }
+.hero-art .art { animation: float 7s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-12px); } }
+.bubble {
+  position: absolute; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px;
+  background: var(--surface); color: var(--brand-600); box-shadow: var(--shadow-2); border: 1px solid var(--line);
+  animation: float 6s ease-in-out infinite;
+}
+.bubble.q1 { top: 6%; left: 4%; animation-delay: -1s; }
+.bubble.q2 { top: 48%; left: -4%; color: var(--accent-500); animation-delay: -3s; animation-duration: 7.5s; }
+.bubble.q3 { bottom: 2%; right: 46%; color: #3b82f6; animation-delay: -5s; animation-duration: 8s; }
+
+/* বড় বোতামে মাঝে মাঝে আলোর ঝিলিক */
+.btn.primary { position: relative; overflow: hidden; isolation: isolate; }
+.btn.big::after {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.38) 50%, transparent 70%);
+  transform: translateX(-120%); animation: sheen 4s ease-in-out 1.5s infinite;
+}
+@keyframes sheen { 55%, 100% { transform: translateX(120%); } }
+
+/* পাতা খোলার সময় অংশগুলো একে একে ভেসে ওঠে */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.welcome .hero, .welcome .how-steps li, .welcome .need-list li { animation: rise .6s var(--ease) both; }
+.welcome .how-steps li:nth-child(2) { animation-delay: .08s; }
+.welcome .how-steps li:nth-child(3) { animation-delay: .16s; }
+.welcome .need-list li:nth-child(2) { animation-delay: .05s; }
+.welcome .need-list li:nth-child(3) { animation-delay: .1s; }
+.welcome .need-list li:nth-child(4) { animation-delay: .15s; }
+.welcome .need-list li:nth-child(5) { animation-delay: .2s; }
+.main.enter .fields > *, .main.enter .gpage { animation: rise .45s var(--ease) both; }
+.main.enter .fields > :nth-child(2), .main.enter .gpage:nth-of-type(2) { animation-delay: .04s; }
+.main.enter .fields > :nth-child(3), .main.enter .gpage:nth-of-type(3) { animation-delay: .08s; }
+.main.enter .fields > :nth-child(4), .main.enter .gpage:nth-of-type(4) { animation-delay: .12s; }
+.main.enter .fields > :nth-child(5), .main.enter .gpage:nth-of-type(5) { animation-delay: .16s; }
+.main.enter .fields > :nth-child(n+6), .main.enter .gpage:nth-of-type(n+6) { animation-delay: .2s; }
+
+/* অগ্রগতির দাগে আলো চলে */
+.progress .bar { position: relative; overflow: hidden; }
+.progress .bar::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent);
+  transform: translateX(-100%); animation: sweep 2.6s ease-in-out infinite;
+}
+@keyframes sweep { 60%, 100% { transform: translateX(100%); } }
+
+/* বাছাই করলে টিক চিহ্ন একটু লাফিয়ে ওঠে; কার্ডে হালকা ওঠা-নামা */
+@keyframes pop { 0% { transform: scale(.5); } 70% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.tile.on .checkbox, .choice.on .radio, .freq.on strong { animation: pop .32s var(--ease); }
+.tile, .choice, .how-steps li, .need-list li { transition: transform .2s var(--ease), border-color .2s, background .2s, box-shadow .2s; }
+.tile:hover, .how-steps li:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.status.ok .status-ico { animation: ring 1.4s ease-out .2s 1 both; }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(11,125,88,.55); } 100% { box-shadow: 0 0 0 18px rgba(11,125,88,0); } }
+
+/* ফলাফলের কার্ডে ঘুরতে থাকা নরম আলো + উৎসব-ঝুরি */
+.result-hero > * { position: relative; z-index: 1; }
+.result-hero::before {
+  content: ''; position: absolute; inset: -60%; z-index: 0;
+  background: conic-gradient(from 0deg, transparent 0 60%, rgba(255,255,255,.16) 75%, transparent 90%);
+  animation: spin 10s linear infinite;
+}
+@keyframes spin { to { transform: rotate(1turn); } }
+.confetti { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.confetti i {
+  position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; opacity: 0;
+  animation: fall 1.9s cubic-bezier(.25,.6,.35,1) forwards;
+}
+@keyframes fall {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0); }
+  100% { opacity: 0; transform: translate3d(var(--dx, 0), 280px, 0) rotate(var(--rot, 540deg)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blob, .hl, .hero-art .art, .bubble, .btn.big::after, .progress .bar::after, .result-hero::before { animation: none !important; }
+  .confetti { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
