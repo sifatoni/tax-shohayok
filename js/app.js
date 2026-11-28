@@ -19,12 +19,22 @@
     month: { cls: 'p-month', icon: 'repeat', badge: 'প্রতি মাসে', unit: 'টাকা/মাস' },
     year: { cls: 'p-year', icon: 'calendar', badge: 'সারা বছরে মোট', unit: 'টাকা/বছর' },
     balance: { cls: 'p-balance', icon: 'wallet', badge: '৩০ জুন ২০২৬ তারিখে', unit: 'টাকা' },
-    prev: { cls: 'p-prev', icon: 'wallet', badge: '৩০ জুন ২০২৫ তারিখে', unit: 'টাকা' }
+    prev: { cls: 'p-prev', icon: 'wallet', badge: '৩০ জুন ২০২৫ তারিখে', unit: 'টাকা' },
+    choose: { cls: 'p-month', icon: 'repeat', badge: 'সাপ্তাহিক/মাসিক/বার্ষিক — বেছে নিন', unit: 'টাকা' }
+  };
+  // কতদিন পরপর টাকা দেওয়া/পাওয়া হয়। per = পুরো আয়বছরে কতবার।
+  const FREQ = {
+    week: { l: 'সাপ্তাহিক', long: 'প্রতি সপ্তাহে', per: 52, unit: 'টাকা/সপ্তাহ', countUnit: 'সপ্তাহ' },
+    month: { l: 'মাসিক', long: 'প্রতি মাসে', per: 12, unit: 'টাকা/মাস', countUnit: 'মাস' },
+    quarter: { l: 'ত্রৈমাসিক', long: '৩ মাস পরপর', per: 4, unit: 'টাকা/৩ মাস', countUnit: 'বার' },
+    half: { l: 'ষাণ্মাসিক', long: '৬ মাস পরপর', per: 2, unit: 'টাকা/৬ মাস', countUnit: 'বার' },
+    year: { l: 'বার্ষিক', long: 'বছরে মোট', per: 1, unit: 'টাকা/বছর', countUnit: '' }
   };
   // সম্পদ আর দেনার ধাপে টাকার ঘর ডিফল্ট হিসেবে ৩০ জুনের ব্যালান্স
   const groupPeriod = (group) => (group === 'সম্পদ' || group === 'দেনা' ? 'balance' : 'year');
   function periodOf(f, ctxPeriod) {
     if (f.type === 'monthly') return 'month';
+    if (f.type === 'flex') return 'choose';
     if (f.type !== 'money') return null;
     return f.period || ctxPeriod || 'year';
   }
@@ -88,7 +98,8 @@
       annualRent: n(r.rentM) * (n(r.months) || 12)
     }));
     const e = s.expenses || {};
-    const m12 = (k) => n(e[k + 'M']) * 12;
+    // খাবার/যাতায়াত এখন সাপ্তাহিক বা মাসিক বাছাই করা যায় (বছরের মোট e.food এ); পুরোনো উত্তরে শুধু e.foodM থাকে
+    const m12 = (k) => (e[k] != null && e[k + 'Freq'] != null ? n(e[k]) : n(e[k + 'M']) * 12);
     const omitted = (s.priorOmitted || []).reduce((a, x) => a + n(x.value), 0);
     return {
       profile: Object.assign({}, s.profile),
@@ -216,13 +227,15 @@
       oninput: (ev) => {
         let v = Bn.parse(ev.target.value);
         if (v != null && opts.max != null && v > opts.max) v = opts.max;
-        obj[key] = v; save(); update();
+        obj[key] = v;
+        if (opts.oninput) opts.oninput(v);
+        save(); update();
       },
       onchange: () => { if (opts.onchange) opts.onchange(); }
     });
     update();
     // "৳" চিহ্ন কিছু ফন্টে "৬" এর মতো দেখায়, তাই লেখায় "টাকা"
-    const unit = opts.int ? opts.unit || '' : (PERIOD[opts.period] || PERIOD.balance).unit;
+    const unit = opts.unitText || (opts.int ? opts.unit || '' : (PERIOD[opts.period] || PERIOD.balance).unit);
     return [h('div', { class: 'input-wrap' + (opts.int ? ' short' : '') + (opts.period ? ' ' + PERIOD[opts.period].cls : '') }, input, h('span', { class: 'unit' }, unit)), hint];
   }
 
@@ -271,6 +284,60 @@
         const months = () => n(H[f.monthsKey]) || 12;
         return wrap(...numberInput(id, H, leaf, (v) => (v
           ? 'বছরে মোট: ' + Bn.tk(v * months()) + '  (' + Bn.num(v) + ' × ' + Bn.toBn(months()) + ' মাস)' : ''), { period: 'month' }));
+      }
+      case 'flex': {
+        // অঙ্ক + কতদিন পরপর (সাপ্তাহিক…বার্ষিক) + কতবার। বছরের মোট রাখা হয় মূল key তে, ইঞ্জিন সেটাই পড়ে।
+        // linkTo: পাশের ঘরের সময়কালই ব্যবহার করবে (যেমন মুনাফা মাসিক হলে কাটা করও মাসিক)।
+        const H = holder();
+        const link = f.linkTo;
+        const A = leaf + 'Amt', F = leaf + 'Freq', C = leaf + 'Count';
+        if (!link && H[F] == null) {
+          // পুরোনো সেভ করা উত্তর: মাসিক ঘর (legacy) বা বছরের মোট
+          if (f.legacy && H[f.legacy] != null) { H[A] = H[f.legacy]; H[F] = 'month'; H[C] = 12; }
+          else if (H[leaf] != null) { H[A] = H[leaf]; H[F] = 'year'; H[C] = 1; }
+          else {
+            H[F] = typeof f.def === 'function' ? f.def(H) : f.def || f.freqs[0];
+            H[C] = f.countDefault ? f.countDefault(H) : FREQ[H[F]].per;
+          }
+        }
+        if (link && H[A] == null && H[leaf] != null && H[link + 'Freq'] == null) H[A] = H[leaf];
+        const fq = () => (link ? H[link + 'Freq'] : H[F]) || 'year';
+        const cnt = () => (fq() === 'year' ? 1 : n(link ? H[link + 'Count'] : H[C]) || FREQ[fq()].per);
+        const recompute = () => { H[leaf] = H[A] == null ? null : H[A] * cnt(); };
+        recompute();
+        const Fq = FREQ[fq()];
+        const isYear = fq() === 'year';
+        const badge = h('span', { class: 'period ' + (isYear ? 'p-year' : 'p-month') }, Icon(isYear ? 'calendar' : 'repeat', 14), Fq.long);
+        const labelRow = f.label ? h('div', { class: 'q-row' }, h('label', { class: 'q', for: id, id: id + '-l' }, f.label), badge) : null;
+        const chips = !link && f.freqs.length > 1 ? h('div', { class: 'freqs', role: 'radiogroup', 'aria-label': 'কতদিন পরপর' }, f.freqs.map((k) =>
+          h('button', {
+            type: 'button', role: 'radio', class: 'freq' + (fq() === k ? ' on' : ''), 'aria-checked': fq() === k ? 'true' : 'false',
+            onclick: () => {
+              H[F] = k;
+              H[C] = k === 'year' ? 1 : (f.countDefault && k === 'month' ? f.countDefault(H) : FREQ[k].per);
+              recompute(); save(); rerender();
+            }
+          }, h('strong', {}, FREQ[k].l), h('small', {}, FREQ[k].long)))) : null;
+        const amount = numberInput(id, H, A, (v) => {
+          if (!v) return '';
+          return isYear ? 'পুরো বছরে: ' + Bn.tk(v)
+            : 'বছরে মোট: ' + Bn.tk(v * cnt()) + '  (' + Bn.num(v) + ' × ' + Bn.toBn(cnt()) + ' ' + (Fq.countUnit === 'বার' ? 'বার' : Fq.countUnit) + ')';
+        }, { period: isYear ? 'year' : 'month', unitText: Fq.unit, oninput: recompute });
+        let count = null;
+        if (!link && !isYear) {
+          const cid = nextId();
+          count = h('div', { class: 'count-row' },
+            h('label', { class: 'q small', for: cid }, f.countLabel || ('এই আয়বছরে (জুলাই ২০২৫ – জুন ২০২৬) কত ' + (Fq.countUnit === 'বার' ? 'বার' : Fq.countUnit) + '?')),
+            h('p', { class: 'help' }, 'পুরো বছর হলে ' + Bn.toBn(FREQ[fq()].per) + '। মাঝপথে শুরু হলে যতবার হয়েছে ততটা লিখুন।'),
+            ...numberInput(cid, H, C, null, {
+              int: true, unit: Fq.countUnit, max: FREQ[fq()].per, placeholder: Bn.toBn(FREQ[fq()].per),
+              oninput: recompute, onchange: rerender
+            }));
+        }
+        return h('div', { class: 'field field-flex' }, labelRow, help,
+          chips,
+          link ? h('p', { class: 'help link-note' }, Icon('repeat', 14), ' ' + (FREQ[fq()].long) + ' — ওপরের অঙ্কের মতোই') : null,
+          ...amount, count);
       }
       case 'int': {
         const H = holder();
@@ -392,7 +459,7 @@
       h('section', { class: 'how' },
         h('h2', {}, 'কীভাবে কাজ করে'),
         h('ol', { class: 'how-steps' },
-          howStep('১', 'edit', 'প্রশ্নের উত্তর দিন', 'বেতন, খরচ, সম্পদ: মাসিক অঙ্কে লিখুন, বছরের হিসাব আমরা করব।'),
+          howStep('১', 'edit', 'প্রশ্নের উত্তর দিন', 'সাপ্তাহিক, মাসিক, ত্রৈমাসিক বা বার্ষিক: যেভাবে জানেন সেভাবে লিখুন, বছরের হিসাব আমরা করব।'),
           howStep('২', 'scale', 'হিসাব মিলিয়ে নিন', 'আয়, খরচ আর সম্পদ মিলছে কি না আগেই দেখে নিন।'),
           howStep('৩', 'external', 'পোর্টালে বসান', 'etaxnbr.gov.bd-এর প্রতিটি ঘরে কী লিখবেন, কপি বোতামসহ।'))),
       h('section', { class: 'need' },

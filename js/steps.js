@@ -8,6 +8,8 @@
  *   money   – টাকা। period বলে দেয় কোন সময়ের: 'year' (সারা বছরে মোট, ডিফল্ট),
  *             'balance' (৩০ জুন ২০২৬ তারিখে যা ছিল; সম্পদ/দেনা ধাপে ডিফল্ট), 'prev' (৩০ জুন ২০২৫)
  *   monthly – মাসিক টাকা; বছরের হিসাব = মাসিক × মাস (monthsKey বা ১২)
+ *   flex    – টাকা + কতদিন পরপর (freqs: week/month/quarter/half/year) + কতবার; বছরের মোট key তে।
+ *             def (ফাংশনও হতে পারে), countDefault, legacy (পুরোনো মাসিক key), linkTo (পাশের ঘরের সময়কাল)
  *   int, text, date
  *   list    – একই রকম কয়েকটা জিনিস (যেমন একাধিক চাকরি)
  *   info    – শুধু লেখা
@@ -20,6 +22,8 @@
   function has(s, k) { return !!(s.sources && s.sources[k]); }
 
   var yes = [{ v: true, l: 'হ্যাঁ' }, { v: false, l: 'না' }];
+  // কতদিন পরপর টাকা আসে/যায় (flex ঘরের বিকল্প): মাসিক, ত্রৈমাসিক, ষাণ্মাসিক, বার্ষিক
+  var ALL4 = ['month', 'quarter', 'half', 'year'];
 
   var STEPS = [
     {
@@ -113,7 +117,11 @@
           { key: 'leaveM', type: 'monthly', label: 'ছুটি ভাতা / LFA (থাকলে)', monthsKey: 'months' },
           { key: 'otherM', type: 'monthly', label: 'অন্যান্য ভাতা (থাকলে)', monthsKey: 'months' },
           { key: 'festival', type: 'money', label: 'উৎসব বোনাস (এই সময়ে মোট কত পেয়েছেন)', help: 'যেমন দুই ঈদে ১৪,০০০ + ১৪,০০০ হলে ২৮,০০০ লিখুন।' },
-          { key: 'tds', type: 'money', label: 'প্রতিষ্ঠান বেতন থেকে কর কেটে থাকলে মোট কত?', help: 'না কাটলে খালি রাখুন।' }
+          {
+            key: 'tds', type: 'flex', freqs: ['month', 'year'], def: 'year', countDefault: function (it) { return it.months || 12; },
+            countLabel: 'কত মাস কর কাটা হয়েছে?',
+            label: 'প্রতিষ্ঠান বেতন থেকে কর কেটে থাকলে কত?', help: 'মাসে মাসে কাটলে "মাসিক" বেছে প্রতি মাসের অঙ্ক লিখুন। না কাটলে খালি রাখুন।'
+          }
         ]
       }]
     },
@@ -163,8 +171,17 @@
               { v: 'fdr', l: 'এফডিআর / মেয়াদি আমানত' }, { v: 'dividend', l: 'শেয়ারের লভ্যাংশ' }, { v: 'other', l: 'অন্য' }
             ]
           },
-          { key: 'gross', type: 'money', label: 'বছরে মোট মুনাফা (কর কাটার আগে)', help: 'সনদে "পরিশোধিত মুনাফার পরিমাণ"।' },
-          { key: 'tds', type: 'money', label: 'উৎসে কর কাটা হয়েছে কত?', help: 'সনদে "উৎসে আয়কর কর্তনের পরিমাণ"।' }
+          {
+            key: 'gross', type: 'flex', freqs: ALL4, when: function (it) { return !!it.kind; },
+            // ধরন দেখে সাধারণ সময়কাল আগে থেকে বাছা: পরিবার সঞ্চয়পত্র মাসিক, ব্যাংক সুদ ছয় মাস পরপর
+            def: function (it) { return { sanchaypatra: 'month', bank: 'half' }[it.kind] || 'year'; },
+            label: 'মুনাফা কত পেয়েছেন? (কর কাটার আগে)',
+            help: 'সনদে বছরের মোট থাকলে "বার্ষিক" বেছে মোটটা লিখুন। প্রতিবারের অঙ্ক জানলে সেটার সময় বেছে নিন।'
+          },
+          {
+            key: 'tds', type: 'flex', linkTo: 'gross', when: function (it) { return !!it.kind; },
+            label: 'উৎসে কর কাটা হয়েছে কত?', help: 'সনদে "উৎসে আয়কর কর্তনের পরিমাণ"।'
+          }
         ]
       }]
     },
@@ -190,8 +207,8 @@
         key: 'otherIncome', type: 'list', itemLabel: 'আয়', addLabel: '+ আরেকটি যোগ করুন', min: 1,
         fields: [
           { key: 'label', type: 'text', label: 'কিসের আয়? (যেমন সম্মানী, কমিশন)' },
-          { key: 'amount', type: 'money', label: 'বছরে মোট কত?' },
-          { key: 'tds', type: 'money', label: 'কর কেটে রাখা হয়েছে কত?' }
+          { key: 'amount', type: 'flex', freqs: ALL4, def: 'year', label: 'কত পেয়েছেন?' },
+          { key: 'tds', type: 'flex', linkTo: 'amount', label: 'কর কেটে রাখা হয়েছে কত?' }
         ]
       }]
     },
@@ -203,7 +220,7 @@
         fields: [
           { key: 'from', type: 'text', label: 'কার কাছ থেকে? (যেমন মা, বাবা)' },
           { key: 'desc', type: 'text', label: 'কী বাবদ? (যেমন মায়ের নামের সঞ্চয়পত্রের মুনাফার ভাগ)' },
-          { key: 'amount', type: 'money', label: 'এই আয়বছরে মোট কত পেয়েছেন?', help: 'যেমন মাসে ৫,০০০ করে ১২ মাস পেলে ৬০,০০০ লিখুন।' }
+          { key: 'amount', type: 'flex', freqs: ALL4, def: 'year', label: 'কত পেয়েছেন?', help: 'প্রতি মাসে পেলে "মাসিক" বেছে মাসের অঙ্ক লিখুন; একসাথে পেলে "বার্ষিক" বেছে মোটটা লিখুন।' }
         ]
       }]
     },
@@ -214,12 +231,15 @@
       speak: 'জুলাই ২০২৫ থেকে জুন ২০২৬ এর মধ্যে এগুলোতে যত টাকা জমা দিয়েছেন তা লিখুন। এতে কর কমতে পারে।',
       help: 'শুধু এই আয়বছরে জমা দেওয়া টাকা (মোট জমা নয়)। না থাকলে খালি রেখে এগিয়ে যান।',
       fields: [
-        { key: 'investments.dps', type: 'money', label: 'ডিপিএস কিস্তি', help: 'বছরে সর্বোচ্চ ১,২০,০০০ টাকা পর্যন্ত গণ্য হয়।' },
+        {
+          key: 'investments.dps', type: 'flex', freqs: ['week', 'month', 'year'], def: 'month', label: 'ডিপিএস কিস্তি',
+          help: 'জানুয়ারি থেকে শুরু হলে "কতবার" ঘরে ৬ লিখুন। একাধিক ডিপিএস হলে কিস্তিগুলো যোগ করে লিখুন। বছরে সর্বোচ্চ ১,২০,০০০ টাকা পর্যন্ত গণ্য হয়।'
+        },
         { key: 'investments.sanchaypatra', type: 'money', label: 'নতুন সঞ্চয়পত্র/বন্ড কিনেছেন' },
-        { key: 'investments.lifeInsurance', type: 'money', label: 'জীবনবিমার প্রিমিয়াম' },
-        { key: 'investments.providentFund', type: 'money', label: 'প্রভিডেন্ট ফান্ডে নিজের ও প্রতিষ্ঠানের জমা' },
+        { key: 'investments.lifeInsurance', type: 'flex', freqs: ALL4, def: 'year', label: 'জীবনবিমার প্রিমিয়াম' },
+        { key: 'investments.providentFund', type: 'flex', freqs: ['month', 'year'], def: 'month', label: 'প্রভিডেন্ট ফান্ডে নিজের ও প্রতিষ্ঠানের জমা' },
         { key: 'investments.shares', type: 'money', label: 'শেয়ার / মিউচুয়াল ফান্ড কিনেছেন' },
-        { key: 'investments.pension', type: 'money', label: 'সর্বজনীন পেনশন স্কিমে জমা' },
+        { key: 'investments.pension', type: 'flex', freqs: ALL4, def: 'month', label: 'সর্বজনীন পেনশন স্কিমে জমা' },
         { key: 'investments.zakat', type: 'money', label: 'অনুমোদিত যাকাত ফান্ডে দান' },
         { key: 'investments.donation', type: 'money', label: 'অনুমোদিত প্রতিষ্ঠানে দান' }
       ]
@@ -343,12 +363,12 @@
     // ───── খরচ ─────
     {
       id: 'expenses', group: 'খরচ', title: 'সংসারের খরচ',
-      speak: 'প্রতি মাসে মোটামুটি কত খরচ হয়? মাসিক অঙ্ক লিখুন, বছরের হিসাব আমরা করব।',
-      help: 'মোটামুটি মাসিক গড় লিখুন। পুরো পরিবারের খরচ।',
+      speak: 'মোটামুটি কত খরচ হয়? মাসিক অঙ্ক লিখুন। বাজার সাপ্তাহিক হলে সাপ্তাহিক বেছে নিন। বছরের হিসাব আমরা করব।',
+      help: 'পুরো পরিবারের মোটামুটি গড় খরচ। বাজার সপ্তাহে সপ্তাহে হলে "সাপ্তাহিক" বেছে নিন।',
       fields: [
-        { key: 'expenses.foodM', type: 'monthly', label: 'খাবার, কাপড়, দৈনন্দিন জিনিস' },
+        { key: 'expenses.food', type: 'flex', freqs: ['week', 'month'], def: 'month', legacy: 'foodM', label: 'খাবার/বাজার, কাপড়, দৈনন্দিন জিনিস' },
         { key: 'expenses.accommodationM', type: 'monthly', label: 'বাসা ভাড়া (নিজের বাড়ি হলে খালি)' },
-        { key: 'expenses.transportOtherM', type: 'monthly', label: 'যাতায়াত (বাস, রিকশা, সিএনজি)' },
+        { key: 'expenses.transportOther', type: 'flex', freqs: ['week', 'month'], def: 'month', legacy: 'transportOtherM', label: 'যাতায়াত (বাস, রিকশা, সিএনজি)' },
         { key: 'expenses.driverFuelM', type: 'monthly', label: 'নিজের গাড়ির চালক, তেল, মেরামত' },
         { key: 'expenses.electricityM', type: 'monthly', label: 'বিদ্যুৎ বিল' },
         { key: 'expenses.gasWaterM', type: 'monthly', label: 'গ্যাস, পানি, ময়লা' },
@@ -366,7 +386,7 @@
         { key: 'expenses.philanthropy', type: 'money', label: 'দান-খয়রাত' },
         { key: 'expenses.otherSpecial', type: 'money', label: 'বিয়ে, অনুষ্ঠান বা অন্য বিশেষ খরচ' },
         { key: 'expenses.other', type: 'money', label: 'চিকিৎসা, সন্তান জন্ম, অন্য খরচ (বছরে মোট)' },
-        { key: 'expenses.loanInterest', type: 'money', label: 'ঋণের সুদ দিয়েছেন' },
+        { key: 'expenses.loanInterest', type: 'flex', freqs: ['month', 'year'], def: 'year', label: 'ঋণের সুদ দিয়েছেন' },
         { key: 'outflows.giftsGiven', type: 'money', label: 'কাউকে বড় অঙ্কের টাকা উপহার দিয়েছেন' },
         { key: 'payments.advanceTax', type: 'money', label: 'অগ্রিম কর (Advance Tax) জমা দিয়ে থাকলে মোট কত?', help: 'সাধারণত শুধু যাদের আগের বছরের আয় ১০ লাখের বেশি। না দিলে খালি রাখুন।' }
       ]
